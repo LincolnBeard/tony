@@ -10,6 +10,10 @@
       "destination": "/api/actions"
     },
     {
+      "source": "/card-art/:path*",
+      "destination": "https://images.pokemontcg.io/:path*"
+    },
+    {
       "source": "/((?!api/|actions$|assets/).*)",
       "destination": "/index.html"
     }

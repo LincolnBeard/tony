@@ -133,20 +133,32 @@ const WATCH_VENDING: typeof WATCH = [
    card art or nothing). Backfill is idempotent: only rows where
    image_url IS NULL are written, so a later manual correction is
    never overwritten. */
+/* Demo-deploy art routing: CARD_ART / RAW_ART values are same-origin
+   /card-art/* paths, NOT absolute CDN URLs. vercel.json rewrites
+   /card-art/* to the Pokémon TCG image CDN, so browsers only ever
+   talk to the app's own domain — restrictive networks (e.g. a work
+   filter) that allow the app but block images.pokemontcg.io still
+   load the art. Rows persisted with the old absolute CDN URLs are
+   rewritten in place by the ensure passes below. */
+const ART_CDN_PREFIX = "https://images.pokemontcg.io/";
+const ART_PATH_PREFIX = "/card-art/";
+function sameOriginArt(url: string): string {
+  return url.startsWith(ART_CDN_PREFIX) ? ART_PATH_PREFIX + url.slice(ART_CDN_PREFIX.length) : url;
+}
 const CARD_ART: Record<string, string> = {
-  "DEMO-1001": "https://images.pokemontcg.io/neo1/9_hires.png",
-  "DEMO-1002": "https://images.pokemontcg.io/base1/4_hires.png",
-  "DEMO-1003": "https://images.pokemontcg.io/swsh7/215_hires.png",
-  "DEMO-1004": "https://images.pokemontcg.io/base1/58_hires.png",
-  "DEMO-1005": "https://images.pokemontcg.io/sv3pt5/199_hires.png",
-  "DEMO-1006": "https://images.pokemontcg.io/swsh8/271_hires.png",
-  "DEMO-1007": "https://images.pokemontcg.io/base1/2_hires.png",
-  "DEMO-1008": "https://images.pokemontcg.io/base1/15_hires.png",
-  "DEMO-1009": "https://images.pokemontcg.io/swsh7/217_hires.png",
-  "DEMO-1011": "https://images.pokemontcg.io/sv8pt5/167_hires.png",
-  "DEMO-1012": "https://images.pokemontcg.io/swsh6/224_hires.png",
-  "DEMO-SOLD-0203": "https://images.pokemontcg.io/sv2/203_hires.png",
-  "DEMO-TRADED-0201": "https://images.pokemontcg.io/sv3pt5/201_hires.png",
+  "DEMO-1001": "/card-art/neo1/9_hires.png",
+  "DEMO-1002": "/card-art/base1/4_hires.png",
+  "DEMO-1003": "/card-art/swsh7/215_hires.png",
+  "DEMO-1004": "/card-art/base1/58_hires.png",
+  "DEMO-1005": "/card-art/sv3pt5/199_hires.png",
+  "DEMO-1006": "/card-art/swsh8/271_hires.png",
+  "DEMO-1007": "/card-art/base1/2_hires.png",
+  "DEMO-1008": "/card-art/base1/15_hires.png",
+  "DEMO-1009": "/card-art/swsh7/217_hires.png",
+  "DEMO-1011": "/card-art/sv8pt5/167_hires.png",
+  "DEMO-1012": "/card-art/swsh6/224_hires.png",
+  "DEMO-SOLD-0203": "/card-art/sv2/203_hires.png",
+  "DEMO-TRADED-0201": "/card-art/sv3pt5/201_hires.png",
 };
 /* ——— Raw / ungraded binders (Oct 15, 2026) ———
    Seeded ONCE from the owner's valuation CSVs (RAW_SEED in
@@ -183,10 +195,13 @@ async function ensureRawCardArt(ctx: Ctx) {
   try {
     const rows = await db.select().from(schema.rawCards);
     for (const r of rows as any[]) {
-      if (r.imageUrl != null) continue;
-      const url = RAW_ART[`${r.binder}:${r.sortOrder}`];
-      if (url) {
-        await db.update(schema.rawCards).set({ imageUrl: url }).where(eq(schema.rawCards.id, r.id));
+      if (r.imageUrl == null) {
+        const url = RAW_ART[`${r.binder}:${r.sortOrder}`];
+        if (url) {
+          await db.update(schema.rawCards).set({ imageUrl: url }).where(eq(schema.rawCards.id, r.id));
+        }
+      } else if (typeof r.imageUrl === "string" && r.imageUrl.startsWith(ART_CDN_PREFIX)) {
+        await db.update(schema.rawCards).set({ imageUrl: sameOriginArt(r.imageUrl) }).where(eq(schema.rawCards.id, r.id));
       }
     }
   } catch { /* table just migrated — the next read backfills it */ }
@@ -221,6 +236,8 @@ async function ensureCardArt(ctx: Ctx) {
     const url = CARD_ART[r.cert as string];
     if (url && (r.imageUrl == null)) {
       await db.update(schema.cards).set({ imageUrl: url }).where(eq(schema.cards.id, r.id));
+    } else if (typeof r.imageUrl === "string" && r.imageUrl.startsWith(ART_CDN_PREFIX)) {
+      await db.update(schema.cards).set({ imageUrl: sameOriginArt(r.imageUrl) }).where(eq(schema.cards.id, r.id));
     }
   }
 }
@@ -2585,11 +2602,11 @@ function rawAdvisor(r: any): { call: string; pros: string[]; cons: string[] } {
    slot. */
 function rawArtUrl(printing: string): string | null {
   const gg = printing.match(/Crown Zenith (GG\d+)/i);
-  if (gg?.[1]) return `https://images.pokemontcg.io/swsh12pt5gg/${gg[1].toUpperCase()}_hires.png`;
+  if (gg?.[1]) return `/card-art/swsh12pt5gg/${gg[1].toUpperCase()}_hires.png`;
   const swsh = printing.match(/\bSWSH(\d{3})\b/);
-  if (swsh?.[1]) return `https://images.pokemontcg.io/swshp/SWSH${swsh[1]}_hires.png`;
+  if (swsh?.[1]) return `/card-art/swshp/SWSH${swsh[1]}_hires.png`;
   const svp = printing.match(/\bSVP (\d{3})\b/);
-  if (svp?.[1]) return `https://images.pokemontcg.io/svp/${String(parseInt(svp[1], 10))}_hires.png`;
+  if (svp?.[1]) return `/card-art/svp/${String(parseInt(svp[1], 10))}_hires.png`;
   return null;
 }
 const rawBinderTotalsOut = z.object({ cards: z.number(), estUsd: z.number(), rows: z.number() });
