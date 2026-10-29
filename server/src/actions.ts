@@ -142,23 +142,31 @@ const WATCH_VENDING: typeof WATCH = [
    rewritten in place by the ensure passes below. */
 const ART_CDN_PREFIX = "https://images.pokemontcg.io/";
 const ART_PATH_PREFIX = "/card-art/";
-function sameOriginArt(url: string): string {
-  return url.startsWith(ART_CDN_PREFIX) ? ART_PATH_PREFIX + url.slice(ART_CDN_PREFIX.length) : url;
+/* Normalize any stored art URL to the demo's serving form: a
+   same-origin /card-art/* path AND the CDN's small image variant
+   (the no-suffix file, ~160–210KB vs ~800KB for the _hires print —
+   the big files stall half-loaded on restrictive networks).
+   WARNING: the CDN's _lowres variant is a generic placeholder,
+   byte-identical for every card — never use it. The no-suffix file
+   is the real small art (spot-verified against the _hires prints). */
+function demoArtPath(url: string): string {
+  const u = url.startsWith(ART_CDN_PREFIX) ? ART_PATH_PREFIX + url.slice(ART_CDN_PREFIX.length) : url;
+  return u.replace(/_hires\.png$/, ".png");
 }
 const CARD_ART: Record<string, string> = {
-  "DEMO-1001": "/card-art/neo1/9_hires.png",
-  "DEMO-1002": "/card-art/base1/4_hires.png",
-  "DEMO-1003": "/card-art/swsh7/215_hires.png",
-  "DEMO-1004": "/card-art/base1/58_hires.png",
-  "DEMO-1005": "/card-art/sv3pt5/199_hires.png",
-  "DEMO-1006": "/card-art/swsh8/271_hires.png",
-  "DEMO-1007": "/card-art/base1/2_hires.png",
-  "DEMO-1008": "/card-art/base1/15_hires.png",
-  "DEMO-1009": "/card-art/swsh7/217_hires.png",
-  "DEMO-1011": "/card-art/sv8pt5/167_hires.png",
-  "DEMO-1012": "/card-art/swsh6/224_hires.png",
-  "DEMO-SOLD-0203": "/card-art/sv2/203_hires.png",
-  "DEMO-TRADED-0201": "/card-art/sv3pt5/201_hires.png",
+  "DEMO-1001": "/card-art/neo1/9.png",
+  "DEMO-1002": "/card-art/base1/4.png",
+  "DEMO-1003": "/card-art/swsh7/215.png",
+  "DEMO-1004": "/card-art/base1/58.png",
+  "DEMO-1005": "/card-art/sv3pt5/199.png",
+  "DEMO-1006": "/card-art/swsh8/271.png",
+  "DEMO-1007": "/card-art/base1/2.png",
+  "DEMO-1008": "/card-art/base1/15.png",
+  "DEMO-1009": "/card-art/swsh7/217.png",
+  "DEMO-1011": "/card-art/sv8pt5/167.png",
+  "DEMO-1012": "/card-art/swsh6/224.png",
+  "DEMO-SOLD-0203": "/card-art/sv2/203.png",
+  "DEMO-TRADED-0201": "/card-art/sv3pt5/201.png",
 };
 /* ——— Raw / ungraded binders (Oct 15, 2026) ———
    Seeded ONCE from the owner's valuation CSVs (RAW_SEED in
@@ -200,8 +208,8 @@ async function ensureRawCardArt(ctx: Ctx) {
         if (url) {
           await db.update(schema.rawCards).set({ imageUrl: url }).where(eq(schema.rawCards.id, r.id));
         }
-      } else if (typeof r.imageUrl === "string" && r.imageUrl.startsWith(ART_CDN_PREFIX)) {
-        await db.update(schema.rawCards).set({ imageUrl: sameOriginArt(r.imageUrl) }).where(eq(schema.rawCards.id, r.id));
+      } else if (typeof r.imageUrl === "string" && demoArtPath(r.imageUrl) !== r.imageUrl) {
+        await db.update(schema.rawCards).set({ imageUrl: demoArtPath(r.imageUrl) }).where(eq(schema.rawCards.id, r.id));
       }
     }
   } catch { /* table just migrated — the next read backfills it */ }
@@ -236,8 +244,8 @@ async function ensureCardArt(ctx: Ctx) {
     const url = CARD_ART[r.cert as string];
     if (url && (r.imageUrl == null)) {
       await db.update(schema.cards).set({ imageUrl: url }).where(eq(schema.cards.id, r.id));
-    } else if (typeof r.imageUrl === "string" && r.imageUrl.startsWith(ART_CDN_PREFIX)) {
-      await db.update(schema.cards).set({ imageUrl: sameOriginArt(r.imageUrl) }).where(eq(schema.cards.id, r.id));
+    } else if (typeof r.imageUrl === "string" && demoArtPath(r.imageUrl) !== r.imageUrl) {
+      await db.update(schema.cards).set({ imageUrl: demoArtPath(r.imageUrl) }).where(eq(schema.cards.id, r.id));
     }
   }
 }
@@ -2602,11 +2610,11 @@ function rawAdvisor(r: any): { call: string; pros: string[]; cons: string[] } {
    slot. */
 function rawArtUrl(printing: string): string | null {
   const gg = printing.match(/Crown Zenith (GG\d+)/i);
-  if (gg?.[1]) return `/card-art/swsh12pt5gg/${gg[1].toUpperCase()}_hires.png`;
+  if (gg?.[1]) return `/card-art/swsh12pt5gg/${gg[1].toUpperCase()}.png`;
   const swsh = printing.match(/\bSWSH(\d{3})\b/);
-  if (swsh?.[1]) return `/card-art/swshp/SWSH${swsh[1]}_hires.png`;
+  if (swsh?.[1]) return `/card-art/swshp/SWSH${swsh[1]}.png`;
   const svp = printing.match(/\bSVP (\d{3})\b/);
-  if (svp?.[1]) return `/card-art/svp/${String(parseInt(svp[1], 10))}_hires.png`;
+  if (svp?.[1]) return `/card-art/svp/${String(parseInt(svp[1], 10))}.png`;
   return null;
 }
 const rawBinderTotalsOut = z.object({ cards: z.number(), estUsd: z.number(), rows: z.number() });
