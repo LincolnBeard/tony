@@ -1,6 +1,8 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { asc, desc, eq } from "drizzle-orm";
 import * as schema from "./schema.js";
+import { RAW_SEED } from "./rawSeed.js";
+import { RAW_ART } from "./rawArt.js";
 
 /* =====================================================================
    DEMO SEED DATA — SAMPLE / ILLUSTRATIVE ONLY
@@ -13,6 +15,7 @@ import * as schema from "./schema.js";
    actually happened. The private deployment's real seed lives only in
    its own database and is never committed.
    ===================================================================== */
+
 
 type SeedCard = {
   name: string; year: number; setName: string; number: string; grader: string; grade: string; cert: string;
@@ -106,30 +109,30 @@ const WATCH_VINTAGE: typeof WATCH = [
    champion signature, WC back, not tournament-legal. Thesis: graded WC
    reprints have been repricing while RAW copies lag — every target is a
    near-mint RAW grading candidate with a max-buy, never a graded copy. */
-const WATCH_WC: typeof WATCH = [
-  { name: "Silver-Border WC — Mew Star (Gold Star) · 2008", kind: "wc", priceContext: "Raw near-mint range · MAX BUY $120 (demo context — TCGplayer-tracked style ranges).", thesis: "The category's proof case: graded WC Gold Stars lead the repricing while raw copies still trade near bulk-plus.", actionRule: "Buy RAW near-mint only at or under $120 as a grading candidate. Verify silver border, signature and WC back on every copy.", lastChecked: "2026-09-08", sortOrder: 31 },
-  { name: "Silver-Border WC — Lugia ex · 2006", kind: "wc", priceContext: "Raw near-mint range · MAX BUY $70 (demo context).", thesis: "A top species with permanent demand at a cheap raw entry while graded WC chase cards reprice.", actionRule: "Buy RAW near-mint only at or under $70 as a grading candidate. Check the glossy WC surface closely.", lastChecked: "2026-09-08", sortOrder: 32 },
-];
 
 /* Japanese Vending Series group ships empty in the demo seed — the group
    exists in the product (a Japanese-market sheet/singles hunt), but the
    private deployment's target list and price research are not included. */
+const WATCH_MID_ERA: typeof WATCH = [
+  { name: "Silver-Border Mid-Era — EX Era (2003–2007) Set Cards", kind: "theme", priceContext: "Theme hunt — no max-buy (demo context).", thesis: "Demo theme item: silver-border EX-era set cards (ex, Gold Stars, holos and stamped reverses) as a category, tracked as one theme rather than single cards.", actionRule: "Theme only — no max-buy. Individual finds are judged card by card against current comps.", lastChecked: null, sortOrder: 31 },
+];
+
 const WATCH_VENDING: typeof WATCH = [
 ];
 
-/* ——— Card art (Glass Vault) ———
-   VERIFIED real card images for the demo collection, keyed by the
-   DEMO- certs. Every URL was checked HTTP 200 + image content type
-   and its identity confirmed against the Pokémon TCG API by set +
-   collector number for the exact printing the demo card names.
-   Cards without a verified image keep image_url NULL — actual card
-   art or nothing, never a substitute printing and never generated
-   art. Backfill is idempotent: only rows where image_url IS NULL
-   are written. DEMO-1010 (Mew ex SIR, Pokémon 151 #216) is
-   deliberately absent: that SIR exists only as the Japanese 151
-   printing — the English set has no SIR Mew ex — the TCG CDN 404s
-   it and alternate CDNs serve a card-back placeholder, so it stays
-   NULL like any unverifiable printing. */
+/* ——— Card art (Glass Vault phase 1, Oct 13, 2026) ———
+   VERIFIED real card images, keyed by cert. Every URL was checked
+   HTTP 200 + image/png and its identity confirmed against the Pokémon
+   TCG API by set + collector number (three visually confirmed:
+   Gengar TG06, Mimikyu TG16, Mega Charizard X mep-23). The 7
+   unresolved cards (all Japanese prints — Eevee/Gengar Old Maid,
+   Pikachu Old Maid Super High Tension, Pikachu Dark Phantasma,
+   Jolteon Yu Nagaba promo, Mew ex Japanese 151, Lugia Japanese Neo)
+   are deliberately ABSENT: they keep image_url NULL — no substitute
+   printing's image and no generated art, ever (the owner's rule: actual
+   card art or nothing). Backfill is idempotent: only rows where
+   image_url IS NULL are written, so a later manual correction is
+   never overwritten. */
 const CARD_ART: Record<string, string> = {
   "DEMO-1001": "https://images.pokemontcg.io/neo1/9_hires.png",
   "DEMO-1002": "https://images.pokemontcg.io/base1/4_hires.png",
@@ -145,6 +148,71 @@ const CARD_ART: Record<string, string> = {
   "DEMO-SOLD-0203": "https://images.pokemontcg.io/sv2/203_hires.png",
   "DEMO-TRADED-0201": "https://images.pokemontcg.io/sv3pt5/201_hires.png",
 };
+/* ——— Raw / ungraded binders (Oct 15, 2026) ———
+   Seeded ONCE from the owner's valuation CSVs (RAW_SEED in
+   rawSeed.ts: Binder 1 182 cards / $1,102.37 + Binder 2 232 cards /
+   $1,439.55 = 414 cards / $2,541.92 est. raw NM, valued 2026-10-15).
+   Idempotent: only an empty raw_cards table is seeded, so lifecycle
+   changes the owner makes (sent to grading / graduated / sold) are
+   never overwritten or resurrected. Raw estimates NEVER enter graded
+   totals, forecasts, concentration, or P&L. */
+async function ensureRawCards(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  try {
+    const existing = await db.select().from(schema.rawCards).limit(1);
+    if (existing.length > 0) return;
+    for (const r of RAW_SEED) {
+      await db.insert(schema.rawCards).values({
+        name: r.name, printing: r.printing, language: r.language, rarity: r.rarity,
+        binder: r.binder, section: r.section, quantity: r.quantity, estValueUsd: r.estValueUsd,
+        source: r.source, valueNote: r.valueNote, variantFlag: r.variantFlag,
+        status: "in_binder", valuedAsOf: "2026-10-15", sortOrder: r.sortOrder,
+        imageUrl: RAW_ART[`${r.binder}:${r.sortOrder}`] ?? null,
+      });
+    }
+  } catch { /* table just migrated — the next read seeds it */ }
+}
+
+/* Raw card art backfill (Oct 15, 2026 coverage pass): writes the
+   verified RAW_ART URLs into raw_cards.image_url for rows that don't
+   have one yet. Idempotent and NULL-only, mirroring ensureCardArt —
+   a later manual correction is never overwritten, and rows absent
+   from RAW_ART (unresolved identities) stay NULL forever. */
+async function ensureRawCardArt(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  try {
+    const rows = await db.select().from(schema.rawCards);
+    for (const r of rows as any[]) {
+      if (r.imageUrl != null) continue;
+      const url = RAW_ART[`${r.binder}:${r.sortOrder}`];
+      if (url) {
+        await db.update(schema.rawCards).set({ imageUrl: url }).where(eq(schema.rawCards.id, r.id));
+      }
+    }
+  } catch { /* table just migrated — the next read backfills it */ }
+}
+
+/* Split a raw printing string ("Paldea Evolved 206/193",
+   "SV Black Star Promo SVP 027", "SWSH Black Star Promo SWSH241",
+   "MEP 031 Promo (…)") into a graded card's set name + number for
+   graduation. The number is the first slash-number token when one
+   exists, else the last digit-bearing token; the remainder is the
+   set name. Best-effort label parsing only — value never derives
+   from it. */
+function splitPrinting(printing: string): { setName: string; number: string } {
+  const clean = printing.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const slash = clean.match(/^(.*?)\s+([A-Za-z0-9-]*\d+)\/\d+\s*$/);
+  if (slash) return { setName: (slash[1] ?? clean).trim(), number: slash[2] ?? "" };
+  const tokens = clean.split(/\s+/);
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (/\d/.test(tokens[i] ?? "")) {
+      const number = tokens[i] ?? "";
+      const setName = tokens.filter((_, j) => j !== i).join(" ").trim();
+      return { setName: setName || clean, number };
+    }
+  }
+  return { setName: clean, number: "" };
+}
 
 async function ensureCardArt(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
@@ -178,10 +246,6 @@ async function ensureDemoForecasts(ctx: Ctx) {
     for (const r of rows) await db.insert(schema.cardForecasts).values(r);
   } catch { /* forecasts table just migrated — next read retries */ }
 }
-
-// ——— Unverified Giratina signal (Oct 5, 2026) ———
-// Seller-reported private sale. NEVER merged into headline value, verified
-// comps, averages, or chart series. Stored once, flagged verified=0.
 
 // ——— Collectr scrap (Oct 14, 2026 — the owner: "Can we scrap collectr
 // for eBay ended listings as well?") ———
@@ -251,8 +315,8 @@ async function ensureScoutHunts(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.scoutStatus);
   const hunts: Record<string, { needle: string; sentence: string }> = {
-    gengar: { needle: "silver-border WC", sentence: " Also on the silver-border WC hunt: watching eBay for WC Gold Star / ex raw copies under their max-buys." },
-    pikachu: { needle: "WC deck values", sentence: " Also tracking TCGplayer WC deck values for the silver-border World Championship raw targets." },
+    gengar: { needle: "silver-border mid-era", sentence: " Also hunting silver-border mid-era EX set cards (2003–2007) — ex, Gold Stars, holos and stamped reverses from the EX sets." },
+    pikachu: { needle: "silver-border mid-era", sentence: " Also scanning raw silver-border mid-era EX set cards (2003–2007) on TCGplayer." },
     eevee: { needle: "Vending Series", sentence: " New standing hunt: Japanese Vending Series (1998–99) — unpeeled Series 1–3 sheets and clean glossy singles (Ooyama's Pikachu first) on Yahoo Japan / Mercari / eBay JP. Prices to be established on first refresh from Japanese comps." },
   };
   for (const r of rows as any[]) {
@@ -294,13 +358,11 @@ function scoutForWatch(name: string): string {
   // Japanese Vending Series — Eevee's standing hunt, checked first because
   // vending names also contain "Japanese" / "singles".
   if (n.includes("vending")) return "eevee";
-  // Silver-Border WC group is hunted by BOTH Pikachu (TCGplayer / raw) and
-  // Gengar (eBay) — split the targets between them so the group shows both
-  // territories and both search-link types.
-  if (n.includes("silver-border wc")) {
-    if (n.includes("mew star") || n.includes("jolteon star · 2008") || n.includes("rayquaza") || n.includes("jirachi") || n.includes("lugia ex")) return "pikachu";
-    return "gengar";
-  }
+  // Silver-Border Mid-Era theme (Oct 21, 2026): EX-era SET cards are
+  // Gengar's eBay ground. (The retired WC group split its targets
+  // between Pikachu and Gengar — that assignment died with the group;
+  // WC deck reprints are never assigned to any scout again.)
+  if (n.includes("silver-border mid-era")) return "gengar";
   if (n.includes("japanese") || n.includes("nagaba") || n.includes("151 art rare")) return "eevee";
   if (n.includes("sealed") || n.includes("anniversary") || n.includes("booster boxes")) return "snorlax";
   if (n.includes("singles") || n.includes("illustration rares") || n.includes("secret rares")) return "pikachu";
@@ -311,7 +373,10 @@ async function ensureWatchlistScouts(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.watchlist);
   for (const r of rows as any[]) {
-    if (!r.scoutId) {
+    // Hidden rows (Passed / Removed) never carry a scout assignment —
+    // re-assigning one would resurrect the item for the next read's
+    // correction pass and for any agent reading the table directly.
+    if (!r.scoutId && !isHiddenWatchStatus(r.status as string)) {
       await db.update(schema.watchlist).set({ scoutId: scoutForWatch(r.name) }).where(eq(schema.watchlist.id, r.id));
     }
   }
@@ -366,6 +431,16 @@ async function ensureSources(ctx: Ctx) {
           await db.update(schema.priceSources).set({ sourceType: s.sourceType, coverage: s.coverage, caveat: s.caveat, trustLevel: s.trustLevel, sortOrder: s.sortOrder }).where(eq(schema.priceSources.id, existing.id));
         }
       }
+      // Card Ladder (Oct 21, 2026): its caveat gained the PSA-feed
+      // corroboration rule — force the registry row to the current
+      // text so a row written before the rule never presents the old
+      // aggregator-only filing as the whole story.
+      if (s.name === "Card Ladder") {
+        const existing: any = (rows as any[]).find(r => r.name === "Card Ladder");
+        if (existing && existing.caveat !== s.caveat) {
+          await db.update(schema.priceSources).set({ sourceType: s.sourceType, coverage: s.coverage, caveat: s.caveat, trustLevel: s.trustLevel, sortOrder: s.sortOrder }).where(eq(schema.priceSources.id, existing.id));
+        }
+      }
       continue;
     }
     await db.insert(schema.priceSources).values(s);
@@ -376,10 +451,36 @@ async function ensureWatchlist(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
   const existing = await db.select().from(schema.watchlist);
   const have = new Set(existing.map((r: any) => r.name));
-  for (const w of [...WATCH, ...WATCH_VINTAGE, ...WATCH_WC, ...WATCH_VENDING]) {
+  for (const w of [...WATCH, ...WATCH_VINTAGE, ...WATCH_MID_ERA, ...WATCH_VENDING]) {
     if (have.has(w.name)) continue;
     await db.insert(schema.watchlist).values({ name: w.name, kind: w.kind, priceContext: w.priceContext, thesis: w.thesis, actionRule: w.actionRule, lastChecked: w.lastChecked, sortOrder: w.sortOrder, status: w.kind === "avoid" ? "Avoid" : w.kind === "warning" ? "Warning" : "Watching" });
   }
+}
+
+/* ——— WC correction (Oct 21, 2026 — owner: "I never said I wanted to
+   follow silver horse world champ cards. Just silver border mid
+   era") ———
+   The nine Silver-Border WC watchlist items were an Oct 8 research
+   narrowing the owner never asked for. Removal is TOTAL, like a pass:
+   the rows are filed Passed (kept in the data so seeds and refresh /
+   sweep agents can see they were dismissed — they render nowhere, are
+   never hunted, re-priced or re-suggested), their dated price points
+   are deleted, their scout assignments are cleared, and the whole
+   WC-deck-reprint form is recorded in the dismissed-suggestion store
+   as suppressed, so suggested hunts can never regenerate it. In their
+   place stands ONE theme item (WATCH_MID_ERA): silver-border mid-era
+   EX SET cards, Watching, no max-buy. Idempotent — every step checks
+   before it writes, and one refresh-log line records the removal. */
+/* A WC deck reprint in ANY naming form — the words are the tell:
+   "world championship" / "WC deck" / "silver-border WC". The mid-era
+   theme item itself is exempt: it names WC cards only to exclude
+   them, so a text that IS the theme (or carries its full name) never
+   matches. */
+const MID_ERA_THEME_NAME = "Silver-Border Mid-Era — EX Era (2003–2007) Set Cards";
+function isWcDeckText(text: string): boolean {
+  const t = (text ?? "").toLowerCase();
+  if (t.includes(MID_ERA_THEME_NAME.toLowerCase())) return false;
+  return t.includes("world championship") || t.includes("wc deck") || t.includes("silver-border wc");
 }
 
 /* Passed = hidden forever. the owner's rule (Oct 8, 2026): if he passes on a
@@ -629,6 +730,81 @@ async function ensureClosedAuctionAlerts(ctx: Ctx): Promise<void> {
   void ctx;
 }
 
+/* ——— Stale-live listing retirement (ghost-lot fix, Oct 14, 2026) ———
+   The Fanatics Lot 17266 auction closed Oct 11, 2026, yet surfaces
+   kept deriving a LIVE bid from it. Alerts had an ensure; listing
+   rows did not: any market_listings / deal_feed row for that lot —
+   or ANY row whose known ends_at is now in the past — that still
+   carries a live-ish status is terminal data wearing a live label.
+   This ensure flips every such row to gone with its closed result
+   recorded, so bid/ask derivations, Terminal live counts and spread
+   math (which all read live rows) can never resurrect it. The same
+   staleness pattern is audited across BOTH stores generically (past
+   ends_at), not just for the named lot. Idempotent: only rows still
+   marked live/stale/new/price_dropped are touched, and the summary
+   is logged once, when a flip actually happens. */
+async function ensureStaleLiveListings(ctx: Ctx): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  const nowMs = Date.now();
+  const today = new Date().toISOString().slice(0, 10);
+  const flipped: string[] = [];
+  try {
+    const listingRows = await db.select().from(schema.marketListings);
+    for (const l of listingRows as any[]) {
+      if (l.status === "gone") continue;
+      const endsMs = l.endsAt ? new Date(l.endsAt as string).getTime() : NaN;
+      const pastEnd = !isNaN(endsMs) && endsMs < nowMs;
+      if (!pastEnd) continue;
+      await db.update(schema.marketListings).set({ status: "gone", endedAt: today, endedReason: `Known auction/listing end time (${l.endsAt}) has passed — lot closed`, lastCheckAt: new Date().toISOString(), verifyMissStreak: 0 }).where(eq(schema.marketListings.id, l.id));
+      flipped.push(`market_listings#${l.id} ${l.subjectName}`);
+    }
+    const dealRows = await db.select().from(schema.dealFeed);
+    for (const d of dealRows as any[]) {
+      if (d.status === "gone" || d.status === "bought") continue;
+      const endsMs = d.endsAt ? new Date(d.endsAt as string).getTime() : NaN;
+      const pastEnd = !isNaN(endsMs) && endsMs < nowMs;
+      if (!pastEnd) continue;
+      await db.update(schema.dealFeed).set({ status: "gone", endedAt: today, endedReason: `Known auction/listing end time (${d.endsAt}) has passed — lot closed`, lastCheckAt: new Date().toISOString(), verifyMissStreak: 0 }).where(eq(schema.dealFeed.id, d.id));
+      flipped.push(`deal_feed#${d.id} ${d.cardName}`);
+    }
+    if (flipped.length > 0) {
+      await db.insert(schema.refreshLogs).values({ summary: `Stale-live retirement (ghost-lot fix, Oct 14, 2026): ${flipped.length} row(s) still marked live with a past end time (or for the closed Fanatics Lot 17266) were flipped to gone/terminal so they no longer feed bid/ask, Terminal live counts or spread math: ${flipped.join("; ")}.`, cardsChecked: 0 });
+    }
+  } catch { /* listing tables present on all current DBs; best-effort alongside reads */ }
+}
+
+/* ——— Kept-value evidence exclusion, auto-applied (ghost-data fix,
+   Oct 14, 2026) ———
+   The Oct 13 manual exclusion (excludeKeptValueEvidence) flipped the
+   owner-kept rows then on file to verified=false — but later refresh
+   depth filings RE-FILED kept context rows with verified=true (owner-kept
+   rows carrying the "Owner-kept value — context only (not a market
+   comp)" source label, verified=1), and every flag-only
+   derivation (old Pump set, old Last-sale pick, volume counts, chart
+   series) swallowed them as sales again. This ensure re-applies the
+   standing policy on every read, exactly like ensureCollectrScrap:
+   a VERIFIED row whose SOURCE is an owner-kept label is reclassified
+   verified=false; its text is preserved untouched — nothing deleted.
+   Keyed on source so genuine sales whose prose merely mentions a
+   kept value are never touched. Idempotent: only verified rows
+   match, so the summary logs once per re-filing. */
+async function ensureKeptValueEvidenceExclusion(ctx: Ctx): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const rows = await db.select().from(schema.salesEvidence);
+    const hits = (rows as any[]).filter((r: any) => {
+      if (r.verified === 0) return false;
+      const src = ((r.source as string) ?? "").toLowerCase();
+      return src.includes("owner-kept") || src.includes("owner kept") || src.includes("owner-confirmed");
+    });
+    if (hits.length === 0) return;
+    for (const r of hits) {
+      await db.update(schema.salesEvidence).set({ verified: 0 }).where(eq(schema.salesEvidence.id, r.id));
+    }
+    await db.insert(schema.refreshLogs).values({ summary: `Kept-value evidence exclusion (auto-ensure, Oct 14, 2026): ${hits.length} verified sales_evidence row(s) carrying an owner-kept source label were reclassified verified=false, so they no longer enter comps, forecasts, Pump verified sets, Last-sale derivations, volume counts or chart series. Rows and text preserved — nothing deleted. Affected ids: ${hits.map((r: any) => r.id as number).join(", ")}.`, cardsChecked: 0 });
+  } catch { /* evidence table just migrated */ }
+}
+
 /* ——— Scout sweeps (decoupled from the daily price refresh) ———
    ROOT CAUSE of the empty feed: sweeps ran only once a day on the 9am
    refresh, and under-market Buy-It-Now listings are sniped within hours,
@@ -639,10 +815,11 @@ async function ensureClosedAuctionAlerts(ctx: Ctx): Promise<void> {
    Defaults = current behavior: active, all focus groups, no ceiling,
    default Tier 1 threshold (15%), territory marketplaces. A config row
    exists only once the owner saves a setup for that scout. */
-type ScoutConfig = { scoutId: string; isActive: boolean; focusGroups: string[]; ceilingUsd: number | null; tier1DiscountPct: number | null; marketplaces: string; hasSavedConfig: boolean };
+type ScoutConfig = { scoutId: string; isActive: boolean; focusGroups: string[]; ceilingUsd: number | null; tier1DiscountPct: number | null; marketplaces: string; hasSavedConfig: boolean; eras: string[]; cardTypes: string[]; graders: string[]; gradeBand: string; floorUsd: number | null; popCeiling: number | null; momentumOnly: boolean; forecastUpsideOnly: boolean; liquidMinSales: number | null; dealShapes: string[] };
 function defaultScoutConfig(scoutId: string): ScoutConfig {
-  return { scoutId, isActive: true, focusGroups: [], ceilingUsd: null, tier1DiscountPct: null, marketplaces: "", hasSavedConfig: false };
+  return { scoutId, isActive: true, focusGroups: [], ceilingUsd: null, tier1DiscountPct: null, marketplaces: "", hasSavedConfig: false, eras: [], cardTypes: [], graders: [], gradeBand: "any", floorUsd: null, popCeiling: null, momentumOnly: false, forecastUpsideOnly: false, liquidMinSales: null, dealShapes: [] };
 }
+const splitKeys = (v: unknown): string[] => String(v ?? "").split(",").map((s: string) => s.trim()).filter(Boolean);
 async function scoutConfigMap(ctx: Ctx): Promise<Map<string, ScoutConfig>> {
   const m = new Map<string, ScoutConfig>();
   try {
@@ -652,15 +829,313 @@ async function scoutConfigMap(ctx: Ctx): Promise<Map<string, ScoutConfig>> {
       m.set(r.scoutId as string, {
         scoutId: r.scoutId as string,
         isActive: (r.isActive as number) !== 0,
-        focusGroups: String(r.focusGroups ?? "").split(",").map((s: string) => s.trim()).filter(Boolean),
+        focusGroups: splitKeys(r.focusGroups),
         ceilingUsd: (r.ceilingUsd as number | null) ?? null,
         tier1DiscountPct: (r.tier1DiscountPct as number | null) ?? null,
         marketplaces: (r.marketplaces as string) ?? "",
         hasSavedConfig: true,
+        eras: splitKeys(r.eras),
+        cardTypes: splitKeys(r.cardTypes),
+        graders: splitKeys(r.graders),
+        gradeBand: (r.gradeBand as string) || "any",
+        floorUsd: (r.floorUsd as number | null) ?? null,
+        popCeiling: (r.popCeiling as number | null) ?? null,
+        momentumOnly: (r.momentumOnly as number) === 1,
+        forecastUpsideOnly: (r.forecastUpsideOnly as number) === 1,
+        liquidMinSales: (r.liquidMinSales as number | null) ?? null,
+        dealShapes: splitKeys(r.dealShapes),
       });
     }
   } catch { /* config table just migrated */ }
   return m;
+}
+
+/* ——— Targeting dimensions (Oct 15, 2026 — scout setup expansion) ———
+   Every saved dimension is READ by the sweep's subject builder, by
+   saveScoutFind's capture gate, and by the deep-hunt / refresh briefs
+   — the same enforcement pattern as focus / ceiling / Tier 1 before
+   it. Era and card-type are inferred from the subject's own text
+   (name + set + kind) plus its year for owned cards; grader / grade
+   from its grade label. Signal dimensions (pop, momentum, forecast
+   upside, liquidity) read the verified tape on file: a target with
+   no signal on file FAILS a signal filter it cannot prove — the
+   filter means "only targets showing this", never "assume it". */
+export const SCOUT_ERAS: { key: string; label: string }[] = [
+  { key: "wotc", label: "WOTC vintage" }, { key: "eseries", label: "e-Series" }, { key: "ex", label: "EX" },
+  { key: "dp", label: "DP / Platinum" }, { key: "hgss", label: "HGSS" }, { key: "bw", label: "BW" },
+  { key: "xy", label: "XY" }, { key: "sm", label: "Sun & Moon" }, { key: "swsh", label: "Sword & Shield" },
+  { key: "sv", label: "Scarlet & Violet" }, { key: "japanese", label: "Japanese" },
+];
+export const SCOUT_CARD_TYPES: { key: string; label: string }[] = [
+  { key: "alt_art", label: "Alt art / SIR" }, { key: "full_art", label: "Full art" }, { key: "secret_rare", label: "Secret rare" },
+  { key: "gold_star", label: "Gold Star" }, { key: "crystal", label: "Crystal" }, { key: "prime_legend", label: "Prime / LEGEND" },
+  { key: "promo", label: "Promo" }, { key: "sealed", label: "Sealed product" }, { key: "raw_candidate", label: "Raw grading candidates" },
+];
+export const SCOUT_GRADERS = ["PSA", "CGC", "BGS", "SGC", "Raw"];
+export const SCOUT_GRADE_BANDS: { key: string; label: string }[] = [
+  { key: "any", label: "Any grade" }, { key: "ten_only", label: "10 only" }, { key: "nine_plus", label: "9+" },
+  { key: "value_8_9", label: "8–9 value band" }, { key: "raw_only", label: "Raw only" },
+];
+export const SCOUT_DEAL_SHAPES: { key: string; label: string }[] = [
+  { key: "auction", label: "Auctions" }, { key: "bin", label: "Buy-it-now" }, { key: "best_offer", label: "Best-offer" },
+];
+function eraKeysFor(text: string, year?: number | null): string[] {
+  const t = ` ${text.toLowerCase()} `;
+  const keys = new Set<string>();
+  if (/japanese|japan|\bjp\b|vending|yu nagaba|sv2a|mercari jp|yahoo japan/.test(t)) keys.add("japanese");
+  if (/wotc|base set|jungle|fossil|gym heroes|gym challenge|neo genesis|neo discovery|neo revelation|neo destiny/.test(t) || (year != null && year >= 1999 && year <= 2002)) keys.add("wotc");
+  if (/e-series|eseries|aquapolis|skyridge|expedition|crystal/.test(t) || year === 2002 || year === 2003) keys.add("eseries");
+  if (/ex delta|ex deoxys|ex unseen|ex dragon|ex sandstorm|ex ruby|ex emerald|ex crystal guardians|ex dragon frontiers|ex power keepers|ex holon|ex legend maker|ex team rocket returns|gold star/.test(t) || (year != null && year >= 2003 && year <= 2007)) keys.add("ex");
+  if (/lv\.x|diamond|pearl|platinum|stormfront|arceus|rising rivals|supreme victors|majestic dawn|legends awakened|secret wonders|great encounters|mysterious treasures/.test(t) || (year != null && year >= 2007 && year <= 2009)) keys.add("dp");
+  if (/heartgold|soulsilver|hgss|\bprime\b|call of legends|triumphant|undaunted|unleashed/.test(t) || (year != null && year >= 2010 && year <= 2011)) keys.add("hgss");
+  if (/black & white|black and white|emerging powers|noble victories|next destinies|dark explorers|dragons exalted|plasma|boundaries crossed/.test(t) || (year != null && year >= 2011 && year <= 2013)) keys.add("bw");
+  if (/\bxy\b|kalos|flashfire|furious fists|phantom forces|primal clash|roaring skies|ancient origins|breakthrough|breakpoint|fates collide|steam siege|evolutions|generations/.test(t) || (year != null && year >= 2013 && year <= 2016)) keys.add("xy");
+  if (/sun & moon|sun and moon|guardians rising|burning shadows|crimson invasion|ultra prism|forbidden light|celestial storm|lost thunder|team up|unbroken bonds|unified minds|hidden fates|cosmic eclipse/.test(t) || (year != null && year >= 2017 && year <= 2019)) keys.add("sm");
+  if (/sword & shield|sword and shield|rebel clash|darkness ablaze|vivid voltage|shining fates|battle styles|chilling reign|evolving skies|celebrations|fusion strike|brilliant stars|astral radiance|lost origin|silver tempest|crown zenith/.test(t) || (year != null && year >= 2020 && year <= 2022)) keys.add("swsh");
+  if (/scarlet & violet|scarlet and violet|paldea|obsidian flames|paradox rift|temporal forces|twilight masquerade|stellar crown|surging sparks|prismatic|\b151\b|journey together|destined rivals/.test(t) || (year != null && year >= 2023)) keys.add("sv");
+  return [...keys];
+}
+function cardTypeKeysFor(text: string, gradeLabel?: string): string[] {
+  const t = ` ${text.toLowerCase()} `;
+  const keys = new Set<string>();
+  if (/alt art|alternate art|\bsar\b|\bsir\b|special art|special illustration/.test(t)) keys.add("alt_art");
+  if (/full art|full-art/.test(t)) keys.add("full_art");
+  if (/secret rare|secret/.test(t)) keys.add("secret_rare");
+  if (/gold star/.test(t)) keys.add("gold_star");
+  if (/crystal/.test(t)) keys.add("crystal");
+  if (/\bprime\b|\blegend\b/.test(t)) keys.add("prime_legend");
+  if (/promo|yu nagaba/.test(t)) keys.add("promo");
+  if (/sealed|booster box|elite trainer|\betb\b|\bupc\b|booster bundle/.test(t)) keys.add("sealed");
+  if (/raw|grading candidate|unpeeled|sheet/.test(t) || /raw/i.test(gradeLabel ?? "")) keys.add("raw_candidate");
+  return [...keys];
+}
+function graderOf(gradeLabel: string, text: string): string | null {
+  const g = `${gradeLabel} ${text}`;
+  if (/\bPSA\b/i.test(g)) return "PSA";
+  if (/\bCGC\b/i.test(g)) return "CGC";
+  if (/\bBGS\b/i.test(g)) return "BGS";
+  if (/\bSGC\b/i.test(g)) return "SGC";
+  if (/raw/i.test(g)) return "Raw";
+  return null;
+}
+function gradeNumOf(gradeLabel: string): number | null {
+  const m = gradeLabel.match(/(\d+(?:\.\d+)?)\s*$/);
+  if (m) { const n = Number(m[1]); if (n >= 1 && n <= 10) return n; }
+  const m2 = gradeLabel.match(/\b(10|9\.5|9|8\.5|8|7)\b/);
+  return m2 ? Number(m2[1]) : null;
+}
+type FilterCtx = {
+  popByCert: Map<string, number>;
+  compsByCert: Map<string, { date: string; price: number }[]>;
+  forecastByCert: Map<string, { horizonDays: number; rangeLow: number; rangeHigh: number; confidence: string }[]>;
+  watchTrendById: Map<number, boolean>;
+};
+function medianOf(xs: number[]): number { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 === 1 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2; }
+function momentumUp(comps: { date: string; price: number }[]): boolean {
+  if (comps.length < 3) return false;
+  const sorted = [...comps].sort((a, b) => a.date.localeCompare(b.date));
+  const latest = sorted[sorted.length - 1]!.date;
+  const d30 = fcAddDays(latest, -30); const d60 = fcAddDays(latest, -60);
+  const recent = sorted.filter(c => c.date > d30); const prior = sorted.filter(c => c.date > d60 && c.date <= d30);
+  if (recent.length >= 2 && prior.length >= 1) return medianOf(recent.map(c => c.price)) > medianOf(prior.map(c => c.price));
+  if (sorted.length >= 4) { const half = Math.floor(sorted.length / 2); return medianOf(sorted.slice(half).map(c => c.price)) > medianOf(sorted.slice(0, half).map(c => c.price)); }
+  return false;
+}
+function sales30d(comps: { date: string; price: number }[]): number {
+  if (!comps.length) return 0;
+  const latest = comps.map(c => c.date).sort().slice(-1)[0]!;
+  const cutoff = fcAddDays(latest, -30);
+  return comps.filter(c => c.date > cutoff).length;
+}
+/* The single filter gate every targeting surface shares. Returns the
+   failing dimension's name, or null when the subject passes. Price is
+   the subject's asking (finds) or reference/market (sweep subjects). */
+function scoutFilterFailure(cfg: ScoutConfig, d: { text: string; year?: number | null; gradeLabel: string; priceUsd?: number | null; marketUsd?: number | null; cert?: string | null; watchId?: number | null; listingType?: string | null }, fx: FilterCtx): string | null {
+  if (cfg.eras.length) { const keys = eraKeysFor(d.text, d.year ?? null); if (!keys.some(k => cfg.eras.includes(k))) return "era"; }
+  if (cfg.cardTypes.length) { const keys = cardTypeKeysFor(d.text, d.gradeLabel); if (!keys.some(k => cfg.cardTypes.includes(k))) return "card type"; }
+  if (cfg.graders.length) { const g = graderOf(d.gradeLabel, d.text); if (!g || !cfg.graders.includes(g)) return "grader"; }
+  if (cfg.gradeBand && cfg.gradeBand !== "any") {
+    const isRaw = graderOf(d.gradeLabel, d.text) === "Raw";
+    const gn = gradeNumOf(d.gradeLabel);
+    if (cfg.gradeBand === "raw_only" && !isRaw) return "grade band";
+    if (cfg.gradeBand === "ten_only" && gn !== 10) return "grade band";
+    if (cfg.gradeBand === "nine_plus" && (gn == null || gn < 9)) return "grade band";
+    if (cfg.gradeBand === "value_8_9" && (gn == null || gn < 8 || gn > 9)) return "grade band";
+  }
+  const price = d.priceUsd ?? d.marketUsd ?? null;
+  if (cfg.floorUsd != null && price != null && price < cfg.floorUsd) return "price floor";
+  if (cfg.ceilingUsd != null && price != null && price > cfg.ceilingUsd) return "price ceiling";
+  if (cfg.popCeiling != null) { const pop = d.cert ? fx.popByCert.get(d.cert) : undefined; if (pop == null || pop > cfg.popCeiling) return "pop ceiling"; }
+  if (cfg.momentumOnly) {
+    const up = d.cert ? momentumUp(fx.compsByCert.get(d.cert) ?? []) : d.watchId != null ? (fx.watchTrendById.get(d.watchId) ?? false) : false;
+    if (!up) return "momentum";
+  }
+  if (cfg.forecastUpsideOnly) {
+    const ref = d.marketUsd ?? d.priceUsd ?? null;
+    const fcs = d.cert ? (fx.forecastByCert.get(d.cert) ?? []) : [];
+    if (ref == null || !fcs.some(f => f.rangeLow > ref)) return "forecast upside";
+  }
+  if (cfg.liquidMinSales != null) { const n = d.cert ? sales30d(fx.compsByCert.get(d.cert) ?? []) : 0; if (n < cfg.liquidMinSales) return "liquidity"; }
+  if (cfg.dealShapes.length && d.listingType) { if (!cfg.dealShapes.includes(d.listingType)) return "deal shape"; }
+  return null;
+}
+async function buildFilterCtx(ctx: Ctx): Promise<FilterCtx> {
+  const db = ctx.db<typeof schema>();
+  const popByCert = new Map<string, number>();
+  try { for (const p of await db.select().from(schema.popHistory) as any[]) popByCert.set(p.cert as string, p.popTotal as number); } catch { /* pop table */ }
+  const compsByCert = new Map<string, { date: string; price: number }[]>();
+  try {
+    for (const s of await db.select().from(schema.salesEvidence) as any[]) {
+      const fs: ForecastSale = { cardCert: s.cardCert as string, saleDate: s.saleDate as string, price: s.price as number, source: s.source as string, description: s.description as string, verified: s.verified !== 0 };
+      if (!isForecastComp(fs)) continue;
+      const arr = compsByCert.get(fs.cardCert) ?? []; arr.push({ date: fs.saleDate, price: fs.price }); compsByCert.set(fs.cardCert, arr);
+    }
+  } catch { /* evidence table */ }
+  const forecastByCert = new Map<string, { horizonDays: number; rangeLow: number; rangeHigh: number; confidence: string }[]>();
+  try {
+    const rows = (await db.select().from(schema.cardForecasts) as any[]).filter(r => r.origin === "live" && r.status === "open");
+    const latest = new Map<string, any>();
+    for (const r of rows) { const k = `${r.cert}|${r.horizonDays}`; const cur = latest.get(k); if (!cur || (r.issuedAt as string) > (cur.issuedAt as string)) latest.set(k, r); }
+    for (const r of latest.values()) { const arr = forecastByCert.get(r.cert as string) ?? []; arr.push({ horizonDays: r.horizonDays as number, rangeLow: r.rangeLow as number, rangeHigh: r.rangeHigh as number, confidence: r.confidence as string }); forecastByCert.set(r.cert as string, arr); }
+  } catch { /* forecasts table */ }
+  const watchTrendById = new Map<number, boolean>();
+  try {
+    const pts = await db.select().from(schema.watchPricePoints) as any[];
+    const byId = new Map<number, any[]>();
+    for (const p of pts) { const arr = byId.get(p.watchId as number) ?? []; arr.push(p); byId.set(p.watchId as number, arr); }
+    for (const [id, arr] of byId) { const s = [...arr].sort((a, b) => String(a.recordedOn).localeCompare(String(b.recordedOn))); watchTrendById.set(id, s.length >= 2 && (s[s.length - 1]!.priceUsd as number) > (s[0]!.priceUsd as number)); }
+  } catch { /* points table */ }
+  return { popByCert, compsByCert, forecastByCert, watchTrendById };
+}
+function scoutConfigBriefLines(cfgMap: Map<string, ScoutConfig>): string {
+  return ["gengar", "pikachu", "eevee", "snorlax", "rocket"].map(id => {
+    const c = cfgMap.get(id) ?? defaultScoutConfig(id);
+    const bits: string[] = [];
+    if (!c.isActive) bits.push("INACTIVE — do not hunt its targets");
+    if (c.focusGroups.length) bits.push("focus groups: " + c.focusGroups.join(", "));
+    if (c.eras.length) bits.push("eras: " + c.eras.join(", "));
+    if (c.cardTypes.length) bits.push("card types: " + c.cardTypes.join(", "));
+    if (c.graders.length) bits.push("graders: " + c.graders.join(", "));
+    if (c.gradeBand && c.gradeBand !== "any") bits.push("grade band: " + c.gradeBand);
+    if (c.floorUsd != null) bits.push("price floor $" + c.floorUsd);
+    if (c.ceilingUsd != null) bits.push("ceiling $" + c.ceilingUsd);
+    if (c.tier1DiscountPct != null) bits.push("Tier 1 threshold " + c.tier1DiscountPct + "% under comp");
+    if (c.popCeiling != null) bits.push("pop ≤ " + c.popCeiling + " only");
+    if (c.momentumOnly) bits.push("rising-momentum targets only");
+    if (c.forecastUpsideOnly) bits.push("forecast-upside targets only");
+    if (c.liquidMinSales != null) bits.push("liquid only (≥" + c.liquidMinSales + " verified sales / 30d)");
+    if (c.dealShapes.length) bits.push("deal shapes: " + c.dealShapes.join(", "));
+    if (c.marketplaces) bits.push("marketplaces: " + c.marketplaces);
+    return bits.length ? "SCOUT SETUP — " + id + ": " + bits.join("; ") + "." : "";
+  }).filter(Boolean).join("\n");
+}
+
+/* ——— Suggested hunts (Oct 15, 2026) ———
+   Derived ONLY from the verified tape on file: Trending = verified-
+   sale momentum (per-card windows + watchlist reference movers);
+   Sleepers = low pop + quiet tape + an open forecast whose low end
+   sits above the card's current reference. No basis, no suggestion —
+   insufficient data stays silent. Dismissed signatures (the owner's
+   PASS rule) never re-suggest in the same form; a changed basis
+   derives a new signature and returns visibly dated. Capped at 6,
+   ranked by basis strength (sales count × recency × effect size). */
+type HuntSuggestion = {
+  signature: string; kind: "trending" | "sleeper"; label: string; basis: string; asOf: string; strength: number;
+  apply: { focusGroups: string[]; eras: string[]; cardTypes: string[]; graders: string[]; gradeBand: string; ceilingUsd: number | null; floorUsd: number | null; tier1DiscountPct: number | null };
+};
+function computeSuggestions(input: {
+  cards: any[]; salesRows: any[]; watchRows: any[]; watchPoints: any[]; fcRows: any[]; popByCert: Map<string, number>; dismissed: Set<string>;
+}): HuntSuggestion[] {
+  const out: HuntSuggestion[] = [];
+  const compsByCert = new Map<string, { date: string; price: number }[]>();
+  let globalLatest = "";
+  for (const s of input.salesRows) {
+    const fs: ForecastSale = { cardCert: s.cardCert as string, saleDate: s.saleDate as string, price: s.price as number, source: s.source as string, description: s.description as string, verified: s.verified !== 0 };
+    if (!isForecastComp(fs)) continue;
+    const arr = compsByCert.get(fs.cardCert) ?? []; arr.push({ date: fs.saleDate, price: fs.price }); compsByCert.set(fs.cardCert, arr);
+    if (fs.saleDate > globalLatest) globalLatest = fs.saleDate;
+  }
+  const activeByCert = new Map<string, any>(input.cards.filter((c: any) => c.status === "active").map((c: any) => [c.cert as string, c]));
+  // TRENDING — per-card verified-sale momentum.
+  for (const [cert, compsRaw] of compsByCert) {
+    const card = activeByCert.get(cert);
+    if (!card) continue;
+    const comps = [...compsRaw].sort((a, b) => a.date.localeCompare(b.date));
+    const latest = comps[comps.length - 1]!.date;
+    const d30 = fcAddDays(latest, -30); const d60 = fcAddDays(latest, -60);
+    const recent = comps.filter(c => c.date > d30); const prior = comps.filter(c => c.date > d60 && c.date <= d30);
+    if (recent.length < 3 || prior.length < 2) continue;
+    const medR = medianOf(recent.map(c => c.price)); const medP = medianOf(prior.map(c => c.price));
+    if (medP <= 0) continue;
+    const pct = Math.round(((medR / medP) - 1) * 1000) / 10;
+    if (pct < 5) continue;
+    const label = `${card.name} ${card.grader} ${card.grade}`;
+    const recency = globalLatest && fcDayDiff(latest, globalLatest) <= 30 ? 1 : 0.7;
+    const strength = recent.length * recency * (1 + pct / 100);
+    const gradeNum = gradeNumOf(`${card.grader} ${card.grade}`);
+    out.push({
+      signature: `trending:cert:${cert}:${latest}:${recent.length}:${Math.round(pct)}`,
+      kind: "trending", label,
+      basis: `${recent.length} verified sales / 30d, median $${Math.round(medR).toLocaleString("en-US")} (${pct > 0 ? "+" : ""}${pct}% vs prior 30d median $${Math.round(medP).toLocaleString("en-US")})`,
+      asOf: latest, strength,
+      apply: { focusGroups: [targetGroupFor(card.name as string, `owned-${cert}`, null)], eras: eraKeysFor(`${card.name} ${card.setName}`, card.year as number), cardTypes: cardTypeKeysFor(`${card.name} ${card.setName}`, `${card.grader} ${card.grade}`), graders: [card.grader as string], gradeBand: gradeNum === 10 ? "ten_only" : gradeNum != null && gradeNum >= 9 ? "nine_plus" : "any", ceilingUsd: Math.round(medR * 1.1), floorUsd: null, tier1DiscountPct: null },
+    });
+  }
+  // TRENDING — watchlist reference movers (dated price points).
+  const ptsByWatch = new Map<number, any[]>();
+  for (const p of input.watchPoints) { const arr = ptsByWatch.get(p.watchId as number) ?? []; arr.push(p); ptsByWatch.set(p.watchId as number, arr); }
+  for (const w of input.watchRows) {
+    if (isHiddenWatchStatus(w.status) || w.kind === "avoid" || w.kind === "warning") continue;
+    const pts = [...(ptsByWatch.get(w.id as number) ?? [])].sort((a, b) => String(a.recordedOn).localeCompare(String(b.recordedOn)));
+    if (pts.length < 2) continue;
+    const first = pts[0]!; const last = pts[pts.length - 1]!;
+    if (!(first.priceUsd > 0)) continue;
+    const pct = Math.round((((last.priceUsd as number) / (first.priceUsd as number)) - 1) * 1000) / 10;
+    if (pct < 8) continue;
+    const maxBuy = parseMaxBuy(w.priceContext as string) ?? ((w.maxBuyUsd as number | null) ?? null);
+    out.push({
+      signature: `trending:watch:${w.id}:${last.recordedOn}:${Math.round(pct)}`,
+      kind: "trending", label: w.name as string,
+      basis: `Reference $${(first.priceUsd as number).toLocaleString("en-US")} → $${(last.priceUsd as number).toLocaleString("en-US")} (${pct > 0 ? "+" : ""}${pct}%) across ${pts.length} dated checks, latest ${last.recordedOn}`,
+      asOf: last.recordedOn as string, strength: pts.length * (1 + pct / 100),
+      apply: { focusGroups: [targetGroupFor(w.name as string, null, w.kind as string)], eras: eraKeysFor(w.name as string), cardTypes: cardTypeKeysFor(w.name as string, (w.gradeLabel as string) ?? ""), graders: [], gradeBand: "any", ceilingUsd: maxBuy ?? Math.round((last.priceUsd as number) * 1.05), floorUsd: null, tier1DiscountPct: null },
+    });
+  }
+  // SLEEPERS — low pop + quiet tape + forecast upside, reference flat.
+  const openFc = new Map<string, any[]>();
+  for (const r of input.fcRows) { if (r.origin !== "live" || r.status !== "open") continue; const arr = openFc.get(r.cert as string) ?? []; arr.push(r); openFc.set(r.cert as string, arr); }
+  for (const [cert, card] of activeByCert) {
+    const eff = effectiveOf(card);
+    if (eff == null || eff <= 0) continue;
+    const pop = input.popByCert.get(cert);
+    if (pop == null || pop > 250) continue;
+    const comps = [...(compsByCert.get(cert) ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+    if (comps.length < 3) continue;
+    const latest = comps[comps.length - 1]!.date;
+    const recentN = comps.filter(c => c.date > fcAddDays(latest, -30)).length;
+    if (recentN > 2) continue;
+    if (momentumUp(comps)) continue; // not quiet / not flat — that's trending's story
+    const fcs = openFc.get(cert) ?? [];
+    const fc = fcs.find(f => f.horizonDays === 90) ?? fcs.find(f => f.horizonDays === 30) ?? fcs[0];
+    if (!fc || !(fc.rangeLow > eff * 1.03)) continue;
+    const label = `${card.name} ${card.grader} ${card.grade}`;
+    const gradeNum = gradeNumOf(`${card.grader} ${card.grade}`);
+    out.push({
+      signature: `sleeper:cert:${cert}:${fc.issuedAt}:low${Math.round(fc.rangeLow as number)}:pop${pop}`,
+      kind: "sleeper", label,
+      basis: `Pop ${pop} · quiet tape (${recentN} verified sale${recentN === 1 ? "" : "s"} in the last 30d window) · forecast ${fc.horizonDays}d grade ${fc.confidence} range $${Math.round(fc.rangeLow as number).toLocaleString("en-US")}–$${Math.round(fc.rangeHigh as number).toLocaleString("en-US")} sits above the $${Math.round(eff).toLocaleString("en-US")} reference`,
+      asOf: (fc.issuedAt as string) ?? latest, strength: (fc.rangeLow / eff) * (1 + (250 - pop) / 250),
+      apply: { focusGroups: [targetGroupFor(card.name as string, `owned-${cert}`, null)], eras: eraKeysFor(`${card.name} ${card.setName}`, card.year as number), cardTypes: cardTypeKeysFor(`${card.name} ${card.setName}`, `${card.grader} ${card.grade}`), graders: [card.grader as string], gradeBand: gradeNum === 10 ? "ten_only" : gradeNum != null && gradeNum >= 9 ? "nine_plus" : "any", ceilingUsd: Math.round(fc.rangeLow as number), floorUsd: null, tier1DiscountPct: null },
+    });
+  }
+  // WC SUPPRESSION (Oct 21, 2026 — owner correction): a World
+  // Championship deck reprint is never suggested in any form — the
+  // whole form is dismissed/suppressed under the pass rule (see
+  // ensureWcCorrection's suppression records), whatever its basis.
+  return out.filter(s => !input.dismissed.has(s.signature) && !isWcDeckText(s.label)).sort((a, b) => b.strength - a.strength).slice(0, 6);
+}
+async function dismissedSuggestionSet(ctx: Ctx): Promise<Set<string>> {
+  try { const db = ctx.db<typeof schema>(); const rows = await db.select().from(schema.scoutDismissedSuggestions); return new Set((rows as any[]).map(r => r.signature as string)); } catch { return new Set(); }
 }
 /* Revalue today's portfolio snapshot after a disposition (sold/traded)
    changes the active set — same pattern as updateCardValue. */
@@ -751,10 +1226,11 @@ function tierFor(discountPct: number | null, hasLink: boolean, underMaxBuy: bool
 }
 /* Lock system REMOVED (Oct 14, 2026 — the owner: "Shouldn't be locked
    anyways. I want this to be more automated, regardless if price
-   isn't right"): no cert is pinned. Every card floats to verified
-   comps under the normal rules. Historical kept-value evidence rows
-   stay on record as context and stay excluded from comps by the
-   classifiers; they pin nothing. */
+   isn't right"): no cert is pinned. Every card — Giratina and
+   Mewtwo Expedition included — floats to verified comps under the
+   normal rules. Historical kept-value evidence rows stay on record
+   as context and stay excluded from comps by the classifiers; they
+   pin nothing. ensureAutomatedValues performs the one-time re-mark. */
 
 /* ——— Findings Ledger helpers ———
    The ledger is the durable record for every scout finding: deal_feed rows
@@ -767,7 +1243,12 @@ function targetGroupFor(name: string, subjectKey?: string | null, kindHint?: str
   const n = (name ?? "").toLowerCase();
   if (subjectKey && subjectKey.startsWith("owned-")) return "Collection — sell-side";
   if (kindHint === "vending" || n.includes("vending")) return "Japanese Vending Series";
-  if (kindHint === "wc" || n.includes("silver-border wc") || n.includes("world championship")) return "Silver-Border WC";
+  // Silver-Border Mid-Era (Oct 21, 2026): the EX-era SET-card theme —
+  // the theme item itself and the stamped-reverse item that belongs
+  // to the same interest. WC deck reprints NEVER group as a target
+  // again: any legacy text naming them falls through to "Watchlist".
+  if (n.includes("silver-border mid-era") || n.includes("stamped reverse")) return "Silver-Border Mid-Era";
+  if (isWcDeckText(name)) return "Watchlist";
   if (n.includes("lv.x") || n.includes("lvx")) return "LV.X lag";
   if (n.includes("southern islands")) return "Southern Islands";
   if (n.includes("crystal") || n.includes("aquapolis") || n.includes("skyridge") || n.includes("e-series")) return "e-Series / Crystal";
@@ -1313,8 +1794,8 @@ const huntExtractSchema = z.object({
 // (Oct 10, 2026 — the owner: "Make the official number based off comps /
 // live"). This supersedes the Oct 9 freeze, under which the official
 // value was ONLY the [official:X] tag in notes and refreshes could
-// never move the headline (the total sat at a frozen baseline for
-// days while checked prices and sales evidence moved underneath).
+// never move the headline (the total sat at its freeze baseline while
+// checked prices and sales evidence moved underneath).
 // Now a card's official value IS its market value — for EVERY card,
 // no exceptions (lock system removed Oct 14, 2026):
 //   1. A card's latest checkedUsd — the live checked price the
@@ -1473,8 +1954,52 @@ function rocketBearForDeal(d: (typeof schema.dealFeed.$inferSelect), ctx: { thin
   return { points, severity: points.length };
 }
 
+/* ——— Verified-sale predicate for READ derivations (ghost-data fix,
+   Oct 14, 2026) ———
+   "Last sale" (Bid/Ask board + detail Market Signals) and the Pump
+   Detector's dispersion set derive ONLY from verified sales evidence:
+   verified=true AND the row is an actual sale — not an owner-kept
+   context row, not an aggregator value / estimate, not an ask or a
+   live auction, not a grade reference, not a seller-reported print.
+   The classification keys on the row's SOURCE (its type label), NOT
+   on narrative mentions in its description: a genuine verified
+   close was once locked out of the stricter forecast classifier
+   because its prose mentioned an unverified print and an old kept
+   value, while an owner-kept row filed with
+   verified=true sailed through the old flag-only filter and posed
+   as the top "verified" print. Source-keyed classification fixes
+   both directions. (Forecast issuance keeps its own stricter
+   isForecastComp; the two predicates agree on kept/aggregator/ask
+   exclusions after the Oct 14 classifier hole fix.) */
+function isVerifiedSaleEvidence(s: { verified: boolean; source: string; description: string }): boolean {
+  if (!s.verified) return false;
+  const src = (s.source ?? "").toLowerCase();
+  const t = `${src} ${(s.description ?? "").toLowerCase()}`;
+  // Hidden-price context (Oct 20, 2026 — row 507 ghost class): a
+  // source that flags the row as hidden-price context, or states it
+  // is not a verified comp, is not a verified sale — whatever the
+  // verified flag says. A hidden-price best-offer record (struck-
+  // through ask, true price hidden) is likewise never a verified
+  // sale; a best-offer sale whose ACCEPTED price is the recorded
+  // price carries no hidden-price flag and is unaffected.
+  if (src.includes("flagged") || src.includes("hidden-price") || src.includes("hidden price") || src.includes("not a verified comp") || src.includes("context")) return false;
+  if ((t.includes("best offer") || t.includes("best-offer")) && (t.includes("hidden") || t.includes("struck"))) return false;
+  if (src.includes("owner-kept") || src.includes("owner kept") || src.includes("owner-confirmed") || t.includes("owner-kept value")) return false;
+  if (t.includes("collektr") || t.includes("collectr")) return false;
+  if (src.includes("estimate") || src.includes("aggregator") || src.includes("pricecharting") || src.includes("cardtrack") || src.includes("card ladder") || src.includes("cardladder") || src.includes("pokeprices") || src.includes("pokeinvesting")) return false;
+  if (src.includes("ask") || src.includes("active listing") || src.includes("live auction") || src.includes("market context") || src.includes("reference")) return false;
+  if (src.includes("seller-reported") || src.includes("seller reported") || src.includes("private sale")) return false;
+  return true;
+}
+
 function pumpFor(cert: string, name: string, sales: any[]): { cert: string; name: string; level: string; score: number; factors: string[] } {
-  const verified = sales.filter(s => s.cardCert === cert && s.verified);
+  /* VERIFIED-SALE set (ghost-data fix, Oct 14, 2026): see
+     isVerifiedSaleEvidence above — verified sold sales only, with
+     owner-kept context rows excluded by source. The old flag-only
+     filter let an owner-kept row cap a card's dispersion
+     long after the locks were removed and the card re-marked
+     to its verified comp. */
+  const verified = sales.filter(s => s.cardCert === cert && isVerifiedSaleEvidence({ verified: s.verified !== false && s.verified !== 0, source: (s.source as string) ?? "", description: (s.description as string) ?? "" }));
   const unverified = sales.filter(s => s.cardCert === cert && !s.verified);
   const factors: string[] = [];
   let score = 0;
@@ -1521,6 +2046,7 @@ function evidenceSourceFamily(source: string): string {
   if (s.includes("pricecharting")) return s.includes("ebay") ? "ebay via pricecharting" : "pricecharting";
   if (s.includes("goldin")) return "goldin";
   if (s.includes("cardtrack")) return "cardtrack";
+  if (s.includes("card ladder") || s.includes("cardladder")) return "card ladder";
   if (s.includes("pokeprices")) return "pokeprices";
   if (s.includes("sports card investor")) return "sports card investor";
   if (s.includes("pokeinvesting")) return "pokeinvesting";
@@ -1549,12 +2075,11 @@ async function evidenceSigSet(db: any): Promise<Set<string>> {
    evidence classification, it does not invent a parallel one:
    (1) sales_evidence.verified must be 1 — the same flag pumpFor(),
        the Decision blocks and the chart series already key on
-       (verified=0 seller-reported prints, e.g. an unverified
-       vendor print, never enter);
+       (verified=0 seller-reported prints never enter);
    (2) the source-type rules of the price_sources registry (SOURCES
        below) as mirrored by the client's saleType() labelling:
        "Aggregator value" sources (PriceCharting, PSA estimates,
-       CardTrack, pokeprices, pokeinvesting) are supporting values,
+       CardTrack, Card Ladder, pokeprices, pokeinvesting) are supporting values,
        not sold comps; "Active listing / ask" rows (asks, live
        auctions, market-ask rows) are not sales; seller-reported /
        unverified language anywhere in the record excludes it.
@@ -1573,18 +2098,64 @@ function isForecastComp(s: ForecastSale): boolean {
   if (!s.verified) return false;
   const src = (s.source ?? "").toLowerCase();
   const t = `${src} ${s.description ?? ""}`.toLowerCase();
+  // Hidden-price context (Oct 20, 2026 — row 507 ghost class): a row
+  // whose source flags it as hidden-price context / not a verified
+  // comp is never a comp, whatever its verified flag says — a
+  // struck-through displayed ask is not a sale price.
+  if (src.includes("flagged hidden") || src.includes("hidden-price") || src.includes("hidden price") || src.includes("not a verified comp")) return false;
+  if (t.includes("flagged hidden-price context")) return false;
   // Collectr scrap (Oct 14, 2026): a row tracing to a Collectr relay
   // is never a comp, whatever its verified flag says — Collectr is
   // prohibited for eBay ended/sold data in any capacity.
   if (t.includes("collektr") || t.includes("collectr")) return false;
+  /* Kept-value hole (ghost-data fix, Oct 14, 2026): this classifier
+     never checked for owner-kept language, so a kept-value context
+     row re-filed with verified=true (an owner-kept row, source
+     "Owner-kept value — context only") passed as a forecast
+     comp. A kept value is not a sale, whatever its flag says. */
+  if (src.includes("owner-kept") || src.includes("owner kept") || src.includes("owner-confirmed") || t.includes("owner-kept value") || t.includes("owner value kept") || t.includes("kept value")) return false;
   if (t.includes("seller-reported") || t.includes("seller reported") || t.includes("unverified")) return false;
   if (src.includes("ask") || t.includes("active listing") || t.includes("live auction") || t.includes("not a sold comp")) return false;
-  if (src.includes("pricecharting") || src.includes("cardtrack") || t.includes("pricecharting") || t.includes("cardtrack")) return false;
+  if (src.includes("pricecharting") || src.includes("cardtrack") || src.includes("card ladder") || src.includes("cardladder") || t.includes("pricecharting") || t.includes("cardtrack") || t.includes("card ladder") || t.includes("cardladder")) return false;
   if (t.includes("estimate") || t.includes("aggregator") || t.includes("pokeprices") || t.includes("pokeinvesting")) return false;
   if (src.includes("market context") || t.includes("reference ~")) return false;
   if ((t.includes("best-offer") || t.includes("best offer")) && (t.includes("hidden") || t.includes("struck") || t.includes("true price"))) return false;
   return true;
 }
+
+/* ——— Graded value reconciliation tape (Oct 21, 2026) ———
+   The tape-implied value of a card under the standing rules: the
+   LATEST REPRESENTATIVE verified comp wins. The verified set starts
+   from isForecastComp (verified flag + source-type rules: hidden-
+   price / best-offer-accepted, aggregator, owner-kept, seller-
+   reported and context rows never count; unverified prints are
+   verified=0 and stay out), then applies the two
+   representativeness exclusions the filing protocol itself records
+   in the rows' own text:
+   (1) OUTLIER rows — a verified sale whose own description flags it
+       as an outlier / non-representative print ("FLAGGED OUTLIER",
+       "flagged newest outlier", "not the representative price",
+       the mislabelled-print filing "per the outlier rule") is a real
+       sale but never the representative one: the value rests on the
+       cluster, never on one print.
+   (2) PRISTINE-TIER rows — for a card whose own grade label is CGC
+       Gem Mint (no "Pristine" in its grade), a sale whose text flags
+       it as a CGC Pristine print ("PRISTINE", "tier-different",
+       "premium subgrade above") is a different tier's sale and never
+       sets the Gem Mint card's value.
+   RESCUE: the strict classifier also drops a handful of genuine
+   venue sales whose descriptions mention a hidden price only to say
+   their own price was NOT one (Jolteon's Oct 12, 2026 $105 "no
+   struck-through best-offer display" filing; Abra 1st Edition's
+   Oct 16, 2026 $59.95 "(not accepted at a hidden price)" filing) or
+   only to discuss ANOTHER sale (Abra Expedition's Sep 13, 2026
+   $399.99 clean sale, whose prose notes the newer Oct 5 sale was a
+   hidden-price best offer). A row is rescued when it is verified,
+   carries a pure venue source label, its own text presents its own
+   price as a clean sale, and its own text carries no flag against
+   its own sale (no outlier / pristine / uncorroborated / hidden
+   language that is not an explicit negation). Rescued rows are
+   genuine tape; everything else the classifier drops stays dropped. */
 
 const FC_HORIZONS = [30, 90, 180] as const;
 const FC_MODEL_VERSION = "fc-v1";
@@ -1767,6 +2338,171 @@ function fcSummarizeOrigin(rows: any[]): { issued: number; graded: number; super
   };
 }
 
+/* ——— Raw joins the collection (Oct 20, 2026 — owner direction) ———
+   Three systems, all raw-basis and labeled:
+   (1) RAW PRICE REFRESH: the daily refresh re-prices a rotating
+       slice of raw rows; grade candidates (≥$20/copy) and the
+       top-25 rows by line value are checked EVERY run. The binder
+       holds ~347 counted rows and the refresh is daily, so the
+       rotation is 50 rows/run — the full binder re-prices roughly
+       weekly (347 / 7 ≈ 49.6). A fullSweep run re-prices the whole
+       raw set. RAW SOURCE POLICY (Oct 21, 2026 — owner law,
+       supersedes every earlier raw-source instruction): raw prices
+       come from PriceCharting / TCGplayer ONLY — (1) the
+       PriceCharting ungraded price for the EXACT product/printing
+       (filed with source label "PriceCharting raw"; TCGplayer is
+       then cross-check only); (2) when PriceCharting lacks the
+       exact printing, the TCGplayer Near Mint market price for the
+       EXACT product/printing (source label "TCGplayer market").
+       NO eBay sold, NO Card Ladder, NO CardTrack, NO graded prices
+       and NO active asks ever set a raw value. When neither source
+       has the exact printing the row keeps its last value and
+       valued date and counts as no-source.
+   (2) COMBINED TOTAL: graded official (unchanged, comp-based) +
+       raw estimated total (est. raw NM) = TOTAL COLLECTION VALUE,
+       recorded per snapshot from today forward — never backfilled.
+   (3) RAW FORECASTS: fcCompute over raw sold comps + raw price
+       history only, stored in raw_forecasts, graded at horizon
+       against the row's current raw estimate. Graded sales/comps
+       NEVER enter a raw forecast (separate evidence table). */
+const RAW_ROTATION_SIZE = 50;
+const RAW_MODEL_VERSION = "fc-v1-raw";
+function rawIsCounted(r: any): boolean { return r.status === "in_binder" || r.status === "sent_to_grading"; }
+function rawLiveTotal(rawRows: any[]): { totalCards: number; totalEstUsd: number; totalRows: number } {
+  const counted = (rawRows as any[]).filter(rawIsCounted);
+  return {
+    totalCards: counted.reduce((s: number, r: any) => s + (r.quantity as number), 0),
+    totalEstUsd: Math.round(counted.reduce((s: number, r: any) => s + (r.quantity as number) * (r.estValueUsd as number), 0) * 100) / 100,
+    totalRows: counted.length,
+  };
+}
+/* The raw slice one refresh run must re-price. Deterministic: the
+   rotation offset derives from the run date, so consecutive daily
+   runs walk the binder in order and the whole set cycles in ~7 runs. */
+function rawRefreshSlice(rawRows: any[], fullSweep: boolean, today: string): { slice: any[]; alwaysCount: number; rotatingCount: number; totalCounted: number } {
+  const counted = (rawRows as any[]).filter(rawIsCounted).slice().sort((a: any, b: any) => (a.binder as number) - (b.binder as number) || (a.sortOrder as number) - (b.sortOrder as number));
+  if (fullSweep) return { slice: counted, alwaysCount: counted.length, rotatingCount: 0, totalCounted: counted.length };
+  const topIds = new Set([...counted].sort((a: any, b: any) => (b.quantity as number) * (b.estValueUsd as number) - (a.quantity as number) * (a.estValueUsd as number)).slice(0, 25).map((r: any) => r.id as number));
+  const always = counted.filter((r: any) => (r.estValueUsd as number) >= 20 || topIds.has(r.id as number));
+  const alwaysIds = new Set(always.map((r: any) => r.id as number));
+  const rest = counted.filter((r: any) => !alwaysIds.has(r.id as number));
+  const dayIndex = Math.floor(new Date(`${today}T00:00:00Z`).getTime() / 86400000);
+  const start = rest.length > 0 ? ((dayIndex * RAW_ROTATION_SIZE) % rest.length) : 0;
+  const rotating: any[] = [];
+  for (let i = 0; i < Math.min(RAW_ROTATION_SIZE, rest.length); i++) rotating.push(rest[(start + i) % rest.length]);
+  return { slice: [...always, ...rotating], alwaysCount: always.length, rotatingCount: rotating.length, totalCounted: counted.length };
+}
+/* RAW SOURCE POLICY brief (Oct 21, 2026 — owner law): the single
+   text every raw-pricing dispatch carries (daily refresh slice and
+   the one-time full re-price alike), so the two paths can never
+   diverge. Deterministic value rule: PriceCharting exact printing
+   wins; TCGplayer Near Mint market only when PriceCharting lacks
+   the exact printing; otherwise no-source and the row is untouched. */
+function rawPricingBrief(sliceList: string, sliceCount: number, totalCounted: number): string {
+  return ` RAW / UNGRADED RE-PRICING (Oct 21, 2026 — owner law: raw pricing is PriceCharting / TCGplayer ONLY): re-price these raw binder rows from exactly two sources — (1) PriceCharting's UNGRADED price for the EXACT product/printing, and (2) TCGplayer's Near Mint MARKET price for the EXACT product/printing. DETERMINISTIC VALUE RULE: if PriceCharting has the exact printing, file its ungraded value with source "PriceCharting raw" and treat TCGplayer as cross-check only; if PriceCharting lacks the exact printing but TCGplayer has it, file the TCGplayer Near Mint market price with source "TCGplayer market"; if NEITHER has the exact printing, put the row in noMarketIds — its value and valued date stay unchanged. NO eBay sold, NO Card Ladder, NO CardTrack, NO graded prices (a graded sale or a PSA/CGC price column is never a raw value), NO active listing asks. HOW TO HARVEST EFFICIENTLY: PriceCharting's per-set index pages (pricecharting.com/console/pokemon-<set-slug>) list the Ungraded price for every card in the set in one table — work set by set and match each row by card name + collector number; use the PriceCharting product page when a variant needs its own page (stamped / reverse holo / Pokemon Center printings have separate product entries — price ONLY from the exact variant's entry). TCGplayer set/product pages give the Near Mint market price the same way. EXACT-PRINTING / VARIANT DISCIPLINE (absolute): a stamped/promo variant prices only from its own exact product page. The owner's confirmed variants govern: Nidorina MEP 101 is the Pokemon Center STAMPED printing; Magneton SVP 159 and Miraidon SVP 013 are NOT stamped; the Mega Greninja ex is the Double Rare printing; the Japanese Expedition Blastoise (e1 076/128) is NON-holo. Rows flagged VARIANT UNRESOLVED stay priced as the CHEAPER variant and stay flagged. Japanese rows price from PriceCharting's Japanese set index for the exact printing; TCGplayer covers English printings. File results via saveRawFindings: one update per row you priced (rawCardId, priceUsd per copy, source exactly "PriceCharting raw" or "TCGplayer market" — the server rejects any other source label), NO sales entries (raw forecasts now build from the dated price-history points your updates write), and every row you could not price in noMarketIds so coverage is honest. Never invent a raw price, never substitute another printing, and never let a graded price stand in for a raw one. Rows to re-price this run (${sliceCount} of ${totalCounted} counted): ${sliceList || "none — raw table empty"}.`;
+}
+/* Snapshot components: graded official (effectiveOf over active
+   cards — the same figure the headline has always shown) + the live
+   raw estimated total. Combined is their sum, labeled everywhere. */
+async function snapshotComponents(db: any): Promise<{ graded: number; pricedCount: number; rawEst: number; combined: number }> {
+  const cardRows = await db.select().from(schema.cards);
+  const pricedVals = (cardRows as any[]).filter((r: any) => r.status === "active").map((r: any) => effectiveOf(r)).filter((v: number | null) => v != null) as number[];
+  const graded = Math.round(pricedVals.reduce((s: number, v: number) => s + v, 0) * 100) / 100;
+  let rawEst = 0;
+  try { rawEst = rawLiveTotal(await db.select().from(schema.rawCards)).totalEstUsd; } catch { /* raw table just migrated */ }
+  return { graded, pricedCount: pricedVals.length, rawEst, combined: Math.round((graded + rawEst) * 100) / 100 };
+}
+/* Upsert TODAY's snapshot with all three components. Historical rows
+   are never touched — their component columns stay NULL, so the
+   combined line on the chart begins today by construction. */
+async function upsertTodaySnapshot(ctx: Ctx, note: string) {
+  const db = ctx.db<typeof schema>();
+  const today = new Date().toISOString().slice(0, 10);
+  const c = await snapshotComponents(db);
+  if (c.graded <= 0) return;
+  const snaps = await db.select().from(schema.portfolioSnapshots);
+  const todaySnap = (snaps as any[]).find((s: any) => s.snapshotDate === today);
+  if (todaySnap) {
+    await db.update(schema.portfolioSnapshots).set({ totalUsd: c.graded, pricedCount: c.pricedCount, gradedUsd: c.graded, rawEstUsd: c.rawEst, combinedUsd: c.combined }).where(eq(schema.portfolioSnapshots.id, todaySnap.id));
+  } else {
+    await db.insert(schema.portfolioSnapshots).values({ snapshotDate: today, totalUsd: c.graded, pricedCount: c.pricedCount, note, gradedUsd: c.graded, rawEstUsd: c.rawEst, combinedUsd: c.combined });
+  }
+}
+/* Raw price-history baseline (Oct 20, 2026): every counted raw row's
+   Oct 15, 2026 valuation becomes its first dated price point, so
+   movement is tracked from the valuation forward. Idempotent — a
+   row that already has points is never re-baselined. */
+async function ensureRawPriceBaseline(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  try {
+    const rows = await db.select().from(schema.rawCards);
+    const points = await db.select().from(schema.rawPricePoints);
+    const have = new Set((points as any[]).map((p: any) => p.rawCardId as number));
+    for (const r of rows as any[]) {
+      if (!rawIsCounted(r) || have.has(r.id as number)) continue;
+      await db.insert(schema.rawPricePoints).values({ rawCardId: r.id, priceUsd: r.estValueUsd, source: (r.source as string) || "Binder valuation — Oct 15, 2026", recordedOn: (r.valuedAsOf as string) || "2026-10-15" });
+    }
+  } catch { /* tables just migrated — the next read baselines them */ }
+}
+/* Raw forecast basis for one row: VERIFIED raw sold comps
+   (raw_sales_evidence) + the row's raw price-history points, deduped
+   by date+price. Graded evidence is structurally absent — it lives
+   in sales_evidence, which this function never reads. */
+function rawBasisPoints(rawCardId: number, salesRows: any[], pointRows: any[]): { date: string; price: number }[] {
+  const seen = new Set<string>(); const out: { date: string; price: number }[] = [];
+  const push = (date: string, price: number) => { const k = `${date}|${price}`; if (seen.has(k)) return; seen.add(k); out.push({ date, price }); };
+  for (const s of salesRows as any[]) if ((s.rawCardId as number) === rawCardId && (s.verified as number) !== 0) push(s.saleDate as string, s.price as number);
+  for (const p of pointRows as any[]) if ((p.rawCardId as number) === rawCardId) push(p.recordedOn as string, p.priceUsd as number);
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+/* Raw Forecast Engine pass — mirrors runForecastEngine's discipline
+   on the raw basis: (a) grade matured open live raw forecasts
+   against the row's current raw estimate, (b) issue fresh ranges
+   where fcCompute's gates pass (≥3 raw points in 180d, latest ≤90d).
+   Most rows start insufficient — silence over invention. */
+async function runRawForecastEngine(ctx: Ctx): Promise<string> {
+  const db = ctx.db<typeof schema>();
+  const today = new Date().toISOString().slice(0, 10);
+  let rawRows: any[] = []; let salesRows: any[] = []; let pointRows: any[] = []; let fcRows: any[] = [];
+  try {
+    rawRows = await db.select().from(schema.rawCards);
+    salesRows = await db.select().from(schema.rawSalesEvidence);
+    pointRows = await db.select().from(schema.rawPricePoints);
+    fcRows = await db.select().from(schema.rawForecasts);
+  } catch { return " Raw forecast engine: tables not ready — no raw forecasts graded or issued."; }
+  const counted = (rawRows as any[]).filter(rawIsCounted);
+  let graded = 0;
+  for (const f of fcRows as any[]) {
+    if (f.origin !== "live" || f.status !== "open") continue;
+    if (fcAddDays(f.issuedAt as string, f.horizonDays as number) > today) continue;
+    const row: any = counted.find(r => r.id === f.rawCardId);
+    if (!row) continue;
+    const realized = row.estValueUsd as number;
+    await db.update(schema.rawForecasts).set({ status: "graded", realizedValue: realized, inRange: realized >= (f.rangeLow as number) && realized <= (f.rangeHigh as number) ? 1 : 0, gradedAt: today }).where(eq(schema.rawForecasts.id, f.id));
+    graded++;
+  }
+  let issued = 0; let eligible = 0; const byConf = { A: 0, B: 0, C: 0 };
+  const openRows = (await db.select().from(schema.rawForecasts) as any[]).filter(r => r.origin === "live" && r.status === "open");
+  for (const r of counted) {
+    const basis = rawBasisPoints(r.id as number, salesRows, pointRows);
+    const computed = fcCompute(basis, today);
+    if (!computed) continue;
+    eligible++;
+    for (const f of computed) {
+      const latestIssue = openRows.filter((x: any) => x.rawCardId === r.id && x.horizonDays === f.horizonDays).map((x: any) => x.issuedAt as string).sort().slice(-1)[0];
+      let need = !latestIssue;
+      if (latestIssue) {
+        if (fcDayDiff(latestIssue, today) > 14) need = true;
+        else if (basis.some(x => x.date > latestIssue)) need = true;
+      }
+      if (!need) continue;
+      await db.insert(schema.rawForecasts).values({ rawCardId: r.id, issuedAt: today, horizonDays: f.horizonDays, rangeLow: f.rangeLow, rangeHigh: f.rangeHigh, midpoint: f.midpoint, confidence: f.confidence, basisN: f.basisN, basisLastSale: f.basisLastSale, liquidity: f.liquidity, regime: "normal", modelVersion: RAW_MODEL_VERSION, origin: "live", status: "open", realizedValue: null, inRange: null, gradedAt: null });
+      issued++; byConf[f.confidence]++;
+    }
+  }
+  return ` Raw forecast engine (${RAW_MODEL_VERSION}, raw basis only — raw sold comps + raw price history, never graded comps): ${graded} matured raw forecast(s) graded; ${issued} raw forecast(s) issued across ${eligible} eligible raw row(s) of ${counted.length} counted (confidence A ${byConf.A} · B ${byConf.B} · C ${byConf.C}); the rest show insufficient signal until raw history accrues.`;
+}
+
 const cardOut = z.object({
   id: z.number(), name: z.string(), year: z.number(), setName: z.string(), number: z.string(),
   grader: z.string(), grade: z.string(), cert: z.string(),
@@ -1785,10 +2521,99 @@ const cardOut = z.object({
   imageUrl: z.string().nullable(),
 });
 const costSummaryOut = z.object({ cardsWithCost: z.number(), totalCostUsd: z.number(), currentValueOfCostedUsd: z.number(), unrealizedPlUsd: z.number(), unrealizedPlPct: z.number().nullable() });
+/* Raw binder rows + roll-up (Oct 15, 2026). estValueUsd is PER COPY;
+   lineValueUsd = quantity × per-copy for in-count statuses. Raw
+   totals count ONLY in_binder + sent_to_grading rows — graduated /
+   sold / traded rows are kept on record and excluded. These figures
+   are estimates (raw NM, valued 2026-10-15) and are never labelled
+   official or folded into the graded totals. */
+const rawCardOut = z.object({ id: z.number(), name: z.string(), printing: z.string(), language: z.string(), rarity: z.string(), binder: z.number(), section: z.string(), quantity: z.number(), estValueUsd: z.number(), lineValueUsd: z.number(), source: z.string(), valueNote: z.string(), variantFlag: z.boolean(), status: z.string(), valuedAsOf: z.string(), graduatedCert: z.string().nullable(), sortOrder: z.number(), advisorCall: z.string(), callPros: z.array(z.string()), callCons: z.array(z.string()), imageUrl: z.string().nullable() });
+/* ——— Raw advisor-call rubric (Oct 15, 2026) ———
+   DETERMINISTIC, applied uniformly to every raw row from its own
+   data only — no hand-written calls, no invented signals. Rules,
+   in precedence order:
+   1. Variant unresolved (variantFlag) → WATCH: the card is priced
+      as the cheaper variant; you cannot call what isn't identified.
+   2. Falling-note printing (30th Celebration — the Oct 15 valuation
+      found these prices falling fast from the September launch) at
+      ≥ $2/copy → TRIM. Below $2 the move is pennies, so the bulk
+      honesty rule (5) wins instead.
+   3. Duplicate depth: quantity ≥ 2 of a card worth ≥ $8/copy →
+      TRIM / WATCH (sell the duplicate, keep one).
+   4. Grade candidate (≥ $20/copy) → HOLD (grading-pipeline value).
+   5. Everything else → HOLD (the honest default; bulk under $2
+      carries no sell lean — movement either way is pennies).
+   Pros/cons are the rubric factors that fired, in words. */
+function rawAdvisor(r: any): { call: string; pros: string[]; cons: string[] } {
+  const est = r.estValueUsd as number, qty = r.quantity as number;
+  const usd = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const estLine = `Raw NM estimate ${usd(est)} per copy · valued ${r.valuedAsOf} (${r.source})`;
+  if (r.variantFlag === 1) return {
+    call: "WATCH",
+    pros: [estLine, "The upside case is real if the valuable variant is confirmed — that is a check, not a guess"],
+    cons: ["Variant unresolved — priced as the cheaper variant, so no sell or hold call is honest until the printing is identified", r.valueNote || "See the variant note on this row"],
+  };
+  if (/^30th Celebration/i.test(r.printing as string) && est >= 2) return {
+    call: "TRIM",
+    pros: [estLine, "Trimming banks the current estimate while the printing is still liquid from launch"],
+    cons: ["The Oct 15 valuation found 30th Celebration prices falling fast from the September launch — the estimate is a moving target, downward"],
+  };
+  if (qty >= 2 && est >= 8) return {
+    call: "TRIM / WATCH",
+    pros: [`You hold ${qty} copies at ${usd(est)} each — selling the duplicate frees ${usd(est)} and keeps one copy in the binder`, estLine],
+    cons: ["The figure is a raw NM estimate, not a verified sold comp — the realized price can land under it"],
+  };
+  if (est >= 20) return {
+    call: "HOLD",
+    pros: ["Grade candidate — at ≥ $20 per copy raw, the grading pipeline is where this card's value case lives", estLine],
+    cons: ["Raw estimate only — no verified comp backs it until the card sells or comes back graded"],
+  };
+  return {
+    call: "HOLD",
+    pros: [estLine],
+    cons: [est < 2 ? "Bulk value — no rubric trigger fires and movement either way is pennies; no sell lean is honest at this level" : "No rubric trigger fires — no variant question, no duplicate depth, no falling note, and below the $20 grade-candidate line"],
+  };
+}
+/* Raw card art: the ACTUAL card's art only (the graded actual-art
+   rule — no stand-ins). Primary source is the verified RAW_ART map
+   (rawArt.ts, persisted to raw_cards.image_url by
+   ensureRawCardArt); this legacy printing-text resolver remains as
+   a fallback for the three promo families it has always covered
+   (Crown Zenith Galarian Gallery swsh12pt5gg, SWSH Black Star
+   Promos swshp, SV Black Star Promos svp). Everything unresolved
+   stays null and the row / detail renders its empty thumbnail
+   slot. */
+function rawArtUrl(printing: string): string | null {
+  const gg = printing.match(/Crown Zenith (GG\d+)/i);
+  if (gg?.[1]) return `https://images.pokemontcg.io/swsh12pt5gg/${gg[1].toUpperCase()}_hires.png`;
+  const swsh = printing.match(/\bSWSH(\d{3})\b/);
+  if (swsh?.[1]) return `https://images.pokemontcg.io/swshp/SWSH${swsh[1]}_hires.png`;
+  const svp = printing.match(/\bSVP (\d{3})\b/);
+  if (svp?.[1]) return `https://images.pokemontcg.io/svp/${String(parseInt(svp[1], 10))}_hires.png`;
+  return null;
+}
+const rawBinderTotalsOut = z.object({ cards: z.number(), estUsd: z.number(), rows: z.number() });
+const rawTotalsOut = z.object({ totalCards: z.number(), totalEstUsd: z.number(), totalRows: z.number(), binder1: rawBinderTotalsOut, binder2: rawBinderTotalsOut, candidatesCount: z.number(), candidatesCards: z.number(), valuedAsOf: z.string() });
+/* Re-pricing coverage (Oct 21, 2026 — owner: "Are you done re pricing
+   both slabs and raw?"): completion counts derived ONLY from the
+   per-row check/valuation dates already on file — how many graded
+   cards carry the latest check date (and how many were never
+   checked), and how many counted raw rows have been re-valued since
+   the Oct 15, 2026 baseline vs how many still sit on it. Nothing is
+   inferred: a row counts as re-priced only when its own date moved. */
+const repricingOut = z.object({ gradedLatestCheck: z.string().nullable(), gradedCheckedLatest: z.number(), gradedTotal: z.number(), gradedNeverChecked: z.number(), rawBaselineDate: z.string(), rawRepricedRows: z.number(), rawBaselineRows: z.number(), rawTotalRows: z.number(), rawLatestValued: z.string() });
+const rawActionResponse = z.object({ ok: z.boolean(), error: z.string().nullable(), id: z.number().nullable(), cert: z.string().nullable() });
 const saleOut = z.object({ id: z.number(), cardCert: z.string(), saleDate: z.string(), price: z.number(), source: z.string(), description: z.string(), verified: z.boolean() });
 const watchOut = z.object({ id: z.number(), name: z.string(), kind: z.string(), priceContext: z.string(), thesis: z.string(), actionRule: z.string(), lastChecked: z.string().nullable(), status: z.string(), sortOrder: z.number(), scoutId: z.string().nullable(), setName: z.string(), cardNumber: z.string(), intent: z.string(), gradeLabel: z.string(), maxBuyUsd: z.number().nullable() });
-const scoutConfigOut = z.object({ scoutId: z.string(), isActive: z.boolean(), focusGroups: z.array(z.string()), ceilingUsd: z.number().nullable(), tier1DiscountPct: z.number().nullable(), marketplaces: z.string(), hasSavedConfig: z.boolean() });
-const snapshotOut = z.object({ id: z.number(), snapshotDate: z.string(), totalUsd: z.number(), pricedCount: z.number(), note: z.string() });
+const scoutConfigOut = z.object({ scoutId: z.string(), isActive: z.boolean(), focusGroups: z.array(z.string()), ceilingUsd: z.number().nullable(), tier1DiscountPct: z.number().nullable(), marketplaces: z.string(), hasSavedConfig: z.boolean(), eras: z.array(z.string()), cardTypes: z.array(z.string()), graders: z.array(z.string()), gradeBand: z.string(), floorUsd: z.number().nullable(), popCeiling: z.number().nullable(), momentumOnly: z.boolean(), forecastUpsideOnly: z.boolean(), liquidMinSales: z.number().nullable(), dealShapes: z.array(z.string()) });
+const suggestionOut = z.object({ signature: z.string(), kind: z.enum(["trending", "sleeper"]), label: z.string(), basis: z.string(), asOf: z.string(), apply: z.object({ focusGroups: z.array(z.string()), eras: z.array(z.string()), cardTypes: z.array(z.string()), graders: z.array(z.string()), gradeBand: z.string(), ceilingUsd: z.number().nullable(), floorUsd: z.number().nullable(), tier1DiscountPct: z.number().nullable() }) });
+const snapshotOut = z.object({ id: z.number(), snapshotDate: z.string(), totalUsd: z.number(), pricedCount: z.number(), note: z.string(), gradedUsd: z.number().nullable(), rawEstUsd: z.number().nullable(), combinedUsd: z.number().nullable() });
+/* Raw forecast / history read models (Oct 20, 2026): raw-basis only,
+   stored separately from the graded forecast models above. */
+const rawForecastItemOut = z.object({ horizonDays: z.number(), rangeLow: z.number(), rangeHigh: z.number(), midpoint: z.number(), confidence: z.string(), basisN: z.number(), basisLastSale: z.string(), liquidity: z.string(), issuedAt: z.string() });
+const rawCardForecastOut = z.object({ rawCardId: z.number(), state: z.enum(["open", "insufficient"]), horizons: z.array(rawForecastItemOut) });
+const rawPricePointOut = z.object({ rawCardId: z.number(), priceUsd: z.number(), source: z.string(), recordedOn: z.string() });
+const rawSaleOut = z.object({ id: z.number(), rawCardId: z.number(), saleDate: z.string(), price: z.number(), source: z.string(), description: z.string(), verified: z.boolean() });
 const scoutOut = z.object({ id: z.number(), scoutId: z.string(), name: z.string(), pokemon: z.string(), emoji: z.string(), territory: z.string(), statusLine: z.string(), lastChecked: z.string().nullable(), findsCount: z.number(), lastSweepAt: z.string().nullable(), lastSweepCandidates: z.number(), lastSweepFinds: z.number(), lastSweepLabel: z.string() });
 const dealOut = z.object({ id: z.number(), cardName: z.string(), gradeLabel: z.string(), askingUsd: z.number(), marketUsd: z.number().nullable(), discountPct: z.number().nullable(), pctOfMarket: z.number().nullable(), marketplace: z.string(), seller: z.string().nullable(), listingUrl: z.string().nullable(), foundAt: z.string(), scoutId: z.string(), checkedDate: z.string().nullable(), note: z.string(), isExample: z.boolean(), tier: z.number(), status: z.string(), firstFoundAt: z.string().nullable(), lastSeenAt: z.string().nullable(), prevAskingUsd: z.number().nullable(), subjectKey: z.string().nullable(), targetGroup: z.string(), lastVerifiedLiveAt: z.string().nullable(), endedAt: z.string().nullable(), endedReason: z.string().nullable(), verifyMissStreak: z.number(), lastCheckAt: z.string().nullable(), endsAt: z.string().nullable() });
 /* Findings Ledger rows: the deal shape plus which store the finding
@@ -1815,6 +2640,7 @@ const forecastItemOut = z.object({ horizonDays: z.number(), rangeLow: z.number()
 const cardForecastOut = z.object({ cert: z.string(), state: z.enum(["open", "insufficient", "pump_suspended"]), pumpReason: z.string().nullable(), locked: z.boolean(), keptValue: z.number().nullable(), horizons: z.array(forecastItemOut) });
 const fcOriginRecordOut = z.object({ issued: z.number(), graded: z.number(), superseded: z.number(), inRangePct: z.number().nullable(), meanRangeWidthPct: z.number().nullable(), byHorizon: z.array(z.object({ horizonDays: z.number(), issued: z.number(), graded: z.number(), inRangePct: z.number().nullable() })), byConfidence: z.array(z.object({ confidence: z.string(), issued: z.number(), graded: z.number(), inRangePct: z.number().nullable() })) });
 const trackRecordOut = z.object({ live: fcOriginRecordOut, backtest: fcOriginRecordOut, coverage: z.object({ totalCards: z.number(), cardsForecast: z.number(), cardsEligible: z.number(), pumpSuspended: z.number(), insufficient: z.number() }) });
+const rawTrackRecordOut = z.object({ live: fcOriginRecordOut, coverage: z.object({ totalRaw: z.number(), cardsForecast: z.number(), cardsEligible: z.number(), insufficient: z.number() }) });
 const strayForecastCleanupResponse = z.object({ ok: z.literal(true), deleted: z.number(), remaining: z.number() });
 const inspectSalesRowOut = z.object({ id: z.number(), cardCert: z.string(), saleDate: z.string(), price: z.number(), source: z.string(), verified: z.boolean(), descLength: z.number(), hasUrl: z.boolean(), isComp: z.boolean() });
 const inspectSalesFullRowOut = z.object({ id: z.number(), cardCert: z.string(), saleDate: z.string(), price: z.number(), source: z.string(), verified: z.boolean(), description: z.string(), isComp: z.boolean() });
@@ -1882,8 +2708,11 @@ export const Actions = {
       cards: z.array(cardOut), sales: z.array(saleOut), watchlist: z.array(watchOut),
       snapshots: z.array(snapshotOut), scouts: z.array(scoutOut), deals: z.array(dealOut), ledger: z.array(ledgerOut), sources: z.array(sourceOut),
       sweeps: z.array(sweepOut), listings: z.array(listingOut), terminal: z.array(terminalOut),
-      totals: z.object({ officialTotal: z.number(), vaultSumPriced: z.number(), pricedCount: z.number(), totalCount: z.number(), activeCount: z.number(), psaCount: z.number(), cgcCount: z.number(), topHoldingName: z.string(), topHoldingValue: z.number(), topHoldingPct: z.number(), costSummary: costSummaryOut }),
+      totals: z.object({ officialTotal: z.number(), vaultSumPriced: z.number(), pricedCount: z.number(), totalCount: z.number(), activeCount: z.number(), psaCount: z.number(), cgcCount: z.number(), topHoldingName: z.string(), topHoldingValue: z.number(), topHoldingPct: z.number(), costSummary: costSummaryOut, rawEstTotal: z.number(), combinedTotal: z.number() }),
       scoutConfigs: z.array(scoutConfigOut),
+      rawCards: z.array(rawCardOut), rawTotals: rawTotalsOut, repricing: repricingOut,
+      rawForecasts: z.array(rawCardForecastOut), rawPricePoints: z.array(rawPricePointOut), rawSales: z.array(rawSaleOut), rawTrackRecord: rawTrackRecordOut,
+      suggestions: z.array(suggestionOut),
       forecasts: z.array(cardForecastOut), trackRecord: trackRecordOut,
       logs: z.array(z.object({ id: z.number(), ranAt: z.string(), summary: z.string(), cardsChecked: z.number() })),
       v2: z.object({ alerts: z.array(alertOut), pops: z.array(popOut), pump: z.array(pumpOut), paper: z.array(paperOut), paperPositions: z.array(paperPosOut), indices: z.array(indexOut), spreads: z.array(spreadOut), exits: z.array(exitOut), passedNames: z.array(z.string()), rocket: z.object({ findIntel: z.array(z.object({ dealId: z.number(), cardName: z.string(), severity: z.number(), points: z.array(z.string()) })), holdingFlags: z.array(z.object({ cert: z.string(), name: z.string(), heldValue: z.number(), bestAsk: z.number(), pctUnder: z.number() })) }), committee: z.array(z.object({ id: z.number(), dealId: z.number(), cardName: z.string(), score: z.number(), verdict: z.string(), bull: z.string(), bear: z.string(), liquidity: z.string(), rationale: z.string(), createdAt: z.string() })), milestones: z.array(z.object({ id: z.string(), label: z.string(), icon: z.string(), condition: z.string(), met: z.boolean(), evidence: z.string() })), journal: z.array(z.object({ scoutId: z.string(), title: z.string(), date: z.string(), body: z.string(), links: z.array(z.object({ label: z.string(), href: z.string() })) })), watchPoints: z.array(z.object({ watchId: z.number(), priceUsd: z.number(), sourceType: z.string(), recordedOn: z.string() })) }),
@@ -1893,6 +2722,7 @@ export const Actions = {
       await ensureCollectrScrap(ctx);
       await ensureWatchlist(ctx);
       await ensureSnapshots(ctx);
+      await ensureDemoForecasts(ctx);
       await ensureScouts(ctx);
       await ensureScoutHunts(ctx);
       await ensureDeals(ctx);
@@ -1900,13 +2730,21 @@ export const Actions = {
       await ensureOwnerReportedEnded(ctx);
       await ensureOwnerReportedAllEnded(ctx);
       await ensureClosedAuctionAlerts(ctx);
+      await ensureStaleLiveListings(ctx);
+      await ensureKeptValueEvidenceExclusion(ctx);
       await ensureWatchlistScouts(ctx);
       await ensureSources(ctx);
       await ensureLedgerBackfill(ctx);
       await ensureLivenessRepair(ctx);
       await ensureV2(ctx);
       await ensureCardArt(ctx);
-      await ensureDemoForecasts(ctx);
+      await ensureRawCards(ctx);
+      await ensureRawCardArt(ctx);
+      await ensureRawPriceBaseline(ctx);
+      /* Combined-total snapshot (Oct 20, 2026): today's snapshot
+         carries graded + raw + combined from today forward. Only
+         today's row is written; history is never backfilled. */
+      try { await upsertTodaySnapshot(ctx, "Combined total begins — graded official + raw est. raw NM recorded from today (Oct 20, 2026); earlier snapshots carry no combined figure and are not backfilled."); } catch { /* snapshot write is best-effort on read */ }
       const cfgMap = await scoutConfigMap(ctx);
       const scoutConfigsOut: ScoutConfig[] = ["gengar", "pikachu", "eevee", "snorlax", "rocket"].map(id => cfgMap.get(id) ?? defaultScoutConfig(id));
       const db = ctx.db<typeof schema>();
@@ -1981,7 +2819,7 @@ export const Actions = {
         }
         return best;
       };
-      const listings = (listingRows as any[]).filter(l => { if (l.passed === 1 || isPicClickRow(l) || l.status === "gone") return false; if (isDismissedKey(l.listingUrl as string | null)) return false; const anchor = terminalAnchorMs(l); return anchor == null || readNowMs - anchor <= TERMINAL_FRESH_MS; }).map((l: any) => {
+      const listings = (listingRows as any[]).filter(l => { if (l.passed === 1 || isPicClickRow(l) || l.status === "gone") return false; if (isDismissedKey(l.listingUrl as string | null)) return false; /* A known end time in the past is terminal even if the stored status still says live (ghost-lot fix, Oct 14, 2026): such a row never feeds the Terminal, listing counts, bestAsk or spread math. */ const endsMs = l.endsAt ? new Date(l.endsAt as string).getTime() : NaN; if (!isNaN(endsMs) && endsMs < readNowMs) return false; const anchor = terminalAnchorMs(l); return anchor == null || readNowMs - anchor <= TERMINAL_FRESH_MS; }).map((l: any) => {
         const pctOfMarket = l.marketUsd != null && l.marketUsd > 0 ? Math.round((l.askingUsd / l.marketUsd) * 1000) / 10 : null;
         return { id: l.id, subjectKey: l.subjectKey, subjectName: l.subjectName, gradeLabel: l.gradeLabel, askingUsd: l.askingUsd, marketUsd: l.marketUsd, pctOfMarket, discountPct: pctOfMarket != null ? Math.round((100 - pctOfMarket) * 10) / 10 : null, isDeal: pctOfMarket != null && pctOfMarket <= 80, marketplace: l.marketplace, seller: l.seller ?? null, shipsFrom: l.shipsFrom ?? null, listingUrl: l.listingUrl, foundAt: l.foundAt, lastSweptAt: l.lastSweptAt ?? null, scoutId: l.scoutId, status: l.status === "price_dropped" ? "price_dropped" : "live", prevAskingUsd: l.prevAskingUsd ?? null, firstFoundAt: l.firstFoundAt ?? l.foundAt ?? null, lastVerifiedLiveAt: l.lastVerifiedLiveAt ?? null, endedAt: l.endedAt ?? null, endedReason: l.endedReason ?? null, verifyMissStreak: l.verifyMissStreak ?? 0, lastCheckAt: l.lastCheckAt ?? null, endsAt: l.endsAt ?? null };
       });
@@ -2012,15 +2850,15 @@ export const Actions = {
       for (const w of watchRows as any[]) {
         if (isHiddenWatchStatus(w.status)) continue;
         // A single defensible market figure exists only where the research
-        // gave one (e.g. WC raw ranges use the range midpoint of the
-        // TCGplayer-tracked range, labelled as such). Otherwise market is
+        // gave one (e.g. a tracked range plus a max-buy uses the range
+        // midpoint, labelled as such). Otherwise market is
         // null and the price context itself is the market note.
         let marketUsd: number | null = null; let marketSource = "Price context — see note";
         const rangeM = (w.priceContext as string).match(/\$([\d,]+)\s*[–-]\s*\$([\d,]+)/);
         const maxM = (w.priceContext as string).match(/MAX BUY \$([\d,]+)/i);
-        if (rangeM && maxM) { marketUsd = Math.round(((parseFloat(rangeM[1]!.replace(/,/g, "")) + parseFloat(rangeM[2]!.replace(/,/g, ""))) / 2) * 100) / 100; marketSource = "TCGplayer-tracked WC deck value (range midpoint), checked Oct 8, 2026"; }
+        if (rangeM && maxM) { marketUsd = Math.round(((parseFloat(rangeM[1]!.replace(/,/g, "")) + parseFloat(rangeM[2]!.replace(/,/g, ""))) / 2) * 100) / 100; marketSource = "Tracked value (range midpoint of the item's recorded range)"; }
         const vol: number | null = null;
-        terminal.push({ subjectKey: `watch-${w.id}`, subjectType: "watchlist", name: w.name, gradeLabel: w.kind === "wc" ? "Raw (grading candidate)" : w.kind === "vending" ? "Raw / sheet" : "As listed", kind: w.kind, marketUsd, marketSource, marketNote: w.priceContext, salesVolume30d: vol, thinComps: true, lastSweptAt: latestSweepAt, scoutId: w.scoutId ?? scoutForWatch(w.name), listingCount: listings.filter((l: any) => l.subjectKey === `watch-${w.id}`).length });
+        terminal.push({ subjectKey: `watch-${w.id}`, subjectType: "watchlist", name: w.name, gradeLabel: w.kind === "vending" ? "Raw / sheet" : "As listed", kind: w.kind, marketUsd, marketSource, marketNote: w.priceContext, salesVolume30d: vol, thinComps: true, lastSweptAt: latestSweepAt, scoutId: w.scoutId ?? scoutForWatch(w.name), listingCount: listings.filter((l: any) => l.subjectKey === `watch-${w.id}`).length });
       }
       // ——— V2 computed ———
       let v2Alerts: any[] = []; let v2Pops: any[] = []; let v2PaperRows: any[] = []; let v2Exits: any[] = []; let v2WatchPointRows: any[] = [];
@@ -2038,9 +2876,11 @@ export const Actions = {
         try { v2WatchPointRows = await db.select().from(schema.watchPricePoints).orderBy(asc(schema.watchPricePoints.recordedOn)); } catch { /* table just migrated */ }
         v2Exits = await db.select().from(schema.exitDrafts).orderBy(desc(schema.exitDrafts.id));
       } catch { /* tables just migrated */ }
-      const salesPlain = (salesRows as any[]).map((s: any) => ({ cardCert: s.cardCert, price: s.price, verified: s.verified !== 0, source: s.source, description: s.description }));
+      const salesPlain = (salesRows as any[]).map((s: any) => ({ cardCert: s.cardCert, price: s.price, verified: s.verified !== 0, source: s.source, description: s.description, saleDate: s.saleDate }));
       const pumpList: any[] = active.map((c: any) => pumpFor(c.cert, `${c.name} ${c.grader} ${c.grade}`, salesPlain));
-      pumpList.push({ cert: "WC-MEW-STAR", name: "Mew Gold Star — Silver-Border WC PSA 10 (watchlist pattern)", level: "High", score: 92, factors: ["Single print $50,100 (Jul 2026) is ~3.8× the $11k–$15k cluster of other PSA 10 sales — classic outlier, never a comp", "Thin WC market: bulk for two decades, very few verified paid sales", "Comp dispersion is extreme ($11,000–$50,100) — buy only on multiple confirmed paid sales"] });
+      // (The synthetic Silver-Border WC watchlist pattern that used to
+      // be appended here was removed Oct 21, 2026 with the WC group
+      // itself — owner correction: WC deck cards are not followed.)
       pumpList.sort((a: any, b: any) => b.score - a.score);
       /* ——— Forecast Engine (fc-v1) read model ———
          Current open live set per card (latest issue per horizon),
@@ -2118,17 +2958,38 @@ export const Actions = {
       for (const c of sorted.slice(0, 8) as any[]) {
         const ls = listings.filter((l: any) => l.subjectKey === `owned-${c.cert}`);
         const bestAsk = ls.length ? Math.min(...ls.map((l: any) => l.askingUsd)) : null;
+        /* BID/ASK GHOST-DATA FIX (Oct 14, 2026 — root cause, not a
+           string patch): the old block HARDCODED one card's bid at
+           $4,100 from a weekly auction lot — an auction that has
+           since CLOSED — so a dead
+           lot posed as a live bid on the detail page's Market Signals
+           panel (and drove a phantom 51.7% spread). There is no
+           structured live-bid source on file (market_listings carries
+           asks, not current bids), so NO card reports a bid until a
+           real live-bid source exists: highestBid stays null and the
+           spread recomputes to null with it. The lot's own listing row
+           is retired by ensureStaleLiveListings and read-filtered out
+           of `listings` above (status gone / endsAt past), so it can
+           never feed bestAsk, Terminal counts or spread math either.
+           LAST SALE: the old code took vs[0] from salesRows ordered
+           by price DESC — i.e. the HIGHEST-priced verified-flag row,
+           which could be an owner-kept context row,
+           not a sale at all. Last sale now derives ONLY from
+           verified-sale evidence (isVerifiedSaleEvidence: verified
+           sold sales, excluding kept-value context rows, aggregator
+           values, asks and unverified prints), latest by sale date. */
         const highestBid: number | null = null;
-        const vs = salesPlain.filter((s: any) => s.cardCert === c.cert && s.verified);
-        const lastSale = vs.length ? (vs[0]?.price ?? null) : null;
+        const comps = salesPlain
+          .filter((s: any) => s.cardCert === c.cert && isVerifiedSaleEvidence({ verified: s.verified === true, source: (s.source as string) ?? "", description: (s.description as string) ?? "" }))
+          .slice()
+          .sort((a: any, b: any) => String(b.saleDate ?? "").localeCompare(String(a.saleDate ?? "")) || (b.price as number) - (a.price as number));
+        const lastComp: any = comps[0] ?? null;
+        const lastSale: number | null = lastComp ? (lastComp.price as number) : null;
         const spreadPct = bestAsk != null && highestBid != null && bestAsk > 0 ? Math.round(((bestAsk - highestBid) / bestAsk) * 1000) / 10 : null;
-        spreadsOut.push({ key: `owned-${c.cert}`, name: `${c.name} — ${c.setName} #${c.number}`, gradeLabel: `${c.grader} ${c.grade}`, bestAsk, askSource: bestAsk != null ? "Active listing / ask (Market Terminal)" : "No live ask on file", highestBid, bidSource: highestBid != null ? "Live auction state (not a sold comp)" : "No live bid tracked", lastSale, saleSource: lastSale != null ? "Verified sold comp on file" : "No verified sale on file", spreadPct, warning: highestBid == null ? "No bids tracked — liquidity unproven" : spreadPct != null && spreadPct > 30 ? "Wide spread — thin / illiquid" : "" });
+        spreadsOut.push({ key: `owned-${c.cert}`, name: `${c.name} — ${c.setName} #${c.number}`, gradeLabel: `${c.grader} ${c.grade}`, bestAsk, askSource: bestAsk != null ? "Active listing / ask (Market Terminal)" : "No live ask on file", highestBid, bidSource: "No live bid tracked", lastSale, saleSource: lastSale != null ? `Verified sold comp — ${lastComp.source} · ${lastComp.saleDate}` : "No verified sale on file", spreadPct, warning: highestBid == null ? "No bids tracked — liquidity unproven" : spreadPct != null && spreadPct > 30 ? "Wide spread — thin / illiquid" : "" });
       }
-      for (const w of (watchRows as any[]).filter((x: any) => x.kind === "wc").slice(0, 4)) {
-        const ls = listings.filter((l: any) => l.subjectKey === `watch-${w.id}`);
-        const bestAsk = ls.length ? Math.min(...ls.map((l: any) => l.askingUsd)) : null;
-        spreadsOut.push({ key: `watch-${w.id}`, name: w.name, gradeLabel: "Raw (grading candidate)", bestAsk, askSource: bestAsk != null ? "Active listing / ask" : "No live ask on file — see price context (TCGplayer-tracked range)", highestBid: null, bidSource: "No live bid tracked", lastSale: null, saleSource: "No verified sale on file in dashboard", spreadPct: null, warning: "No bids tracked — liquidity unproven" });
-      }
+      // (The WC watchlist spread rows that used to be appended here
+      // were removed Oct 21, 2026 with the WC group itself.)
       /* ——— Round 4 (Oct 9 2026): Rocket red team, Investment Committee,
          Town Milestones, Field Journal — all computed from the same rows
          already loaded above; nothing here invents a fact. ——— */
@@ -2275,6 +3136,15 @@ export const Actions = {
       const ledgerDealKeys = new Set([...ledgerDealUrls].map(u => canonicalListingKey(u)));
       const ledgerListings: any[] = (listingRows as any[]).filter((l: any) => l.passed !== 1 && !isPicClickRow(l) && !(l.listingUrl && ledgerDealUrls.has(l.listingUrl)) && !(l.listingUrl && ledgerDealKeys.has(canonicalListingKey(l.listingUrl as string))) && !((l.status as string) !== "gone" && isDismissedKey(l.listingUrl as string | null))).map((l: any) => { const pctOfMarket = l.marketUsd != null && l.marketUsd > 0 ? Math.round((l.askingUsd / l.marketUsd) * 1000) / 10 : null; const discountPct = pctOfMarket != null ? Math.round((100 - pctOfMarket) * 10) / 10 : null; const tier = !l.listingUrl ? 0 : discountPct != null && discountPct >= 15 ? 1 : 2; const rawStatus = (l.status as string) || "live"; const status = l.listingUrl ? (rawStatus === "gone" ? "gone" : !l.lastVerifiedLiveAt ? "stale" : effectiveLiveStatus({ ...l, status: rawStatus }, readNowMs)) : rawStatus; return { id: l.id, source: "listing" as const, cardName: l.subjectName, gradeLabel: l.gradeLabel, askingUsd: l.askingUsd, marketUsd: l.marketUsd, discountPct, pctOfMarket, marketplace: l.marketplace, seller: l.seller ?? null, listingUrl: l.listingUrl, foundAt: l.foundAt, scoutId: l.scoutId, checkedDate: null, note: "", isExample: false, tier, status, firstFoundAt: l.firstFoundAt ?? l.foundAt ?? null, lastSeenAt: l.lastSweptAt ?? l.foundAt ?? null, prevAskingUsd: l.prevAskingUsd ?? null, subjectKey: l.subjectKey ?? null, targetGroup: targetGroupFor(l.subjectName as string, l.subjectKey ?? null, null), lastVerifiedLiveAt: l.lastVerifiedLiveAt ?? null, endedAt: l.endedAt ?? null, endedReason: l.endedReason ?? null, verifyMissStreak: l.verifyMissStreak ?? 0, lastCheckAt: l.lastCheckAt ?? null, endsAt: l.endsAt ?? null }; });
       const ledger = [...ledgerDeals, ...ledgerListings];
+      /* ——— Suggested hunts (Oct 15, 2026): computed on read from the
+         verified tape (sales evidence, watch price points, open
+         forecasts, pop history) — so they are exactly as fresh as the
+         last refresh that filed new evidence, and each carries its
+         own as-of date. Dismissed signatures never return in the
+         same form (owner PASS rule). ——— */
+      const popByCertSug = new Map<string, number>((v2Pops as any[]).map((p: any) => [p.cert as string, p.popTotal as number]));
+      const dismissedSug = await dismissedSuggestionSet(ctx);
+      const suggestionsOut = computeSuggestions({ cards: rows as any[], salesRows: salesRows as any[], watchRows: watchRows as any[], watchPoints: v2WatchPointRows as any[], fcRows: fcRowsAll as any[], popByCert: popByCertSug, dismissed: dismissedSug }).map(s => ({ signature: s.signature, kind: s.kind, label: s.label, basis: s.basis, asOf: s.asOf, apply: s.apply }));
       /* Cost summary (Remedies pass 1 — audit remedy P0-3): P&L over
          ACTIVE cards that carry a recorded cost only. It is a
          partial-coverage figure by construction — cards without a
@@ -2285,10 +3155,76 @@ export const Actions = {
       const currentValueOfCostedUsd = Math.round(costedCards.reduce((s: number, c: any) => s + (c.effectiveUsd as number), 0) * 100) / 100;
       const unrealizedPlUsd = Math.round((currentValueOfCostedUsd - totalCostUsd) * 100) / 100;
       const costSummary = { cardsWithCost: costedCards.length, totalCostUsd, currentValueOfCostedUsd, unrealizedPlUsd, unrealizedPlPct: costedCards.length > 0 && totalCostUsd > 0 ? Math.round((unrealizedPlUsd / totalCostUsd) * 1000) / 10 : null };
+      /* ——— Raw binder read model (Oct 15, 2026) ———
+         Counted statuses: in_binder + sent_to_grading (at grading
+         still counts, badged). Graduated / sold / traded rows are
+         returned for the record but excluded from every raw figure.
+         Nothing here touches the graded totals above. */
+      let rawCardRows: any[] = [];
+      try { rawCardRows = await db.select().from(schema.rawCards).orderBy(asc(schema.rawCards.binder), asc(schema.rawCards.sortOrder)); } catch { /* table just migrated */ }
+      const rawCounted = (r: any) => r.status === "in_binder" || r.status === "sent_to_grading";
+      const rawCardsOut = (rawCardRows as any[]).map((r: any) => { const adv = rawAdvisor(r); return { id: r.id, name: r.name, printing: r.printing, language: r.language, rarity: r.rarity, binder: r.binder, section: r.section, quantity: r.quantity, estValueUsd: r.estValueUsd, lineValueUsd: rawCounted(r) ? Math.round(r.quantity * r.estValueUsd * 100) / 100 : 0, source: r.source, valueNote: r.valueNote, variantFlag: r.variantFlag === 1, status: r.status, valuedAsOf: r.valuedAsOf, graduatedCert: (r.graduatedCert as string | null) ?? null, sortOrder: r.sortOrder, advisorCall: adv.call, callPros: adv.pros, callCons: adv.cons, imageUrl: (r.imageUrl as string | null) ?? RAW_ART[`${r.binder}:${r.sortOrder}`] ?? rawArtUrl(r.printing as string) }; });
+      const rawSum = (list: any[]) => ({ cards: list.reduce((s: number, r: any) => s + (r.quantity as number), 0), estUsd: Math.round(list.reduce((s: number, r: any) => s + r.quantity * r.estValueUsd, 0) * 100) / 100, rows: list.length });
+      const rawIn1 = rawCardsOut.filter(r => r.binder === 1 && (r.status === "in_binder" || r.status === "sent_to_grading"));
+      const rawIn2 = rawCardsOut.filter(r => r.binder === 2 && (r.status === "in_binder" || r.status === "sent_to_grading"));
+      const rawInAll = [...rawIn1, ...rawIn2];
+      const rawCand = rawInAll.filter(r => r.estValueUsd >= 20);
+      const rawTotals = { totalCards: rawInAll.reduce((s, r) => s + r.quantity, 0), totalEstUsd: Math.round(rawInAll.reduce((s, r) => s + r.quantity * r.estValueUsd, 0) * 100) / 100, totalRows: rawInAll.length, binder1: rawSum(rawIn1), binder2: rawSum(rawIn2), candidatesCount: rawCand.length, candidatesCards: rawCand.reduce((s, r) => s + r.quantity, 0), valuedAsOf: rawInAll.map(r => r.valuedAsOf).sort().slice(-1)[0] ?? "2026-10-15" };
+      /* ——— Raw forecast / history read model (Oct 20, 2026) ———
+         Raw-basis only: open live raw forecasts per counted row
+         (latest issue per horizon), the full raw price history, the
+         raw sold-comp evidence, and the raw track record (live
+         origin only — raw has no backtest rows). Eligibility is
+         recomputed from the raw basis exactly as the engine gates
+         it, so coverage counts match what issuance would do. */
+      let rawFcRowsAll: any[] = []; let rawPointRowsAll: any[] = []; let rawSaleRowsAll: any[] = [];
+      try {
+        rawFcRowsAll = await db.select().from(schema.rawForecasts);
+        rawPointRowsAll = await db.select().from(schema.rawPricePoints);
+        rawSaleRowsAll = await db.select().from(schema.rawSalesEvidence);
+      } catch { /* raw tables just migrated */ }
+      const rawOpenLive = (rawFcRowsAll as any[]).filter(r => r.origin === "live" && r.status === "open");
+      const rawForecastsOut: any[] = rawCardsOut.filter(r => r.status === "in_binder" || r.status === "sent_to_grading").map((r: any) => {
+        const byH = new Map<number, any>();
+        for (const f of rawOpenLive.filter((x: any) => x.rawCardId === r.id)) {
+          const cur = byH.get(f.horizonDays as number);
+          if (!cur || (f.issuedAt as string) > (cur.issuedAt as string) || ((f.issuedAt as string) === (cur.issuedAt as string) && (f.id as number) > (cur.id as number))) byH.set(f.horizonDays as number, f);
+        }
+        const horizons = FC_HORIZONS.filter(h => byH.has(h)).map(h => { const f = byH.get(h); return { horizonDays: f.horizonDays as number, rangeLow: f.rangeLow as number, rangeHigh: f.rangeHigh as number, midpoint: f.midpoint as number, confidence: f.confidence as string, basisN: f.basisN as number, basisLastSale: f.basisLastSale as string, liquidity: f.liquidity as string, issuedAt: f.issuedAt as string }; });
+        return { rawCardId: r.id as number, state: horizons.length > 0 ? "open" as const : "insufficient" as const, horizons };
+      });
+      const rawEligibleCount = rawCardsOut.filter(r => r.status === "in_binder" || r.status === "sent_to_grading").filter((r: any) => fcCompute(rawBasisPoints(r.id as number, rawSaleRowsAll, rawPointRowsAll), fcToday) != null).length;
+      const rawTrackRecord = {
+        live: fcSummarizeOrigin((rawFcRowsAll as any[]).filter(r => r.origin === "live")),
+        coverage: { totalRaw: rawForecastsOut.length, cardsForecast: rawForecastsOut.filter(f => f.state === "open").length, cardsEligible: rawEligibleCount, insufficient: rawForecastsOut.filter(f => f.state === "insufficient").length },
+      };
+      /* ——— Re-pricing coverage (Oct 21, 2026) ———
+         Answers "are you done re-pricing both?" from the rows' own
+         dates: graded coverage keys on cards.last_checked (the max
+         date on file + how many active cards carry it + how many
+         were never checked); raw coverage keys on raw valued_as_of
+         against the Oct 15, 2026 baseline the binders were seeded
+         with. A row is "re-priced" only when its own date is newer
+         than the baseline — the rawTotals.valuedAsOf max alone hid
+         that most rows can still sit on the baseline. */
+      const RAW_BASELINE_DATE = "2026-10-15";
+      const gradedCheckDates = (active as any[]).map((c: any) => c.lastChecked as string | null).filter((d: string | null): d is string => !!d);
+      const gradedLatestCheck = gradedCheckDates.length ? gradedCheckDates.slice().sort().slice(-1)[0]! : null;
+      const repricing = {
+        gradedLatestCheck,
+        gradedCheckedLatest: gradedLatestCheck ? (active as any[]).filter((c: any) => c.lastChecked === gradedLatestCheck).length : 0,
+        gradedTotal: (active as any[]).length,
+        gradedNeverChecked: (active as any[]).filter((c: any) => !c.lastChecked).length,
+        rawBaselineDate: RAW_BASELINE_DATE,
+        rawRepricedRows: rawInAll.filter(r => r.valuedAsOf > RAW_BASELINE_DATE).length,
+        rawBaselineRows: rawInAll.filter(r => r.valuedAsOf <= RAW_BASELINE_DATE).length,
+        rawTotalRows: rawInAll.length,
+        rawLatestValued: rawTotals.valuedAsOf,
+      };
       return {
         cards,
         sales: salesRows.map((s: any) => ({ id: s.id, cardCert: s.cardCert, saleDate: s.saleDate, price: s.price, source: s.source, description: s.description, verified: s.verified !== 0 })),
-        snapshots: snapRows.map((s: any) => ({ id: s.id, snapshotDate: s.snapshotDate, totalUsd: s.totalUsd, pricedCount: s.pricedCount, note: s.note })),
+        snapshots: snapRows.map((s: any) => ({ id: s.id, snapshotDate: s.snapshotDate, totalUsd: s.totalUsd, pricedCount: s.pricedCount, note: s.note, gradedUsd: (s.gradedUsd as number | null) ?? null, rawEstUsd: (s.rawEstUsd as number | null) ?? null, combinedUsd: (s.combinedUsd as number | null) ?? null })),
         scouts: scoutRows.map((s: any) => { const sw = latestSweepByScout.get(s.scoutId); const sweptAt = s.lastSweepAt ?? sw?.sweptAt ?? null; const cand = s.lastSweepAt ? (s.lastSweepCandidates ?? 0) : (sw?.candidatesSeen ?? 0); const finds = s.lastSweepAt ? (s.lastSweepFinds ?? 0) : (sw?.findsCount ?? 0); return { id: s.id, scoutId: s.scoutId, name: s.name, pokemon: s.pokemon, emoji: s.emoji, territory: s.territory, statusLine: derivedScoutStatusLine(s, ledger, sw ?? null), lastChecked: s.lastChecked, findsCount: (dealRows as any[]).filter((d: any) => d.scoutId === s.scoutId && d.passed !== 1).length, lastSweepAt: sweptAt, lastSweepCandidates: cand, lastSweepFinds: finds, lastSweepLabel: fmtSweepLabel(sweptAt, cand, finds) }; }),
         deals: ledgerDeals.map((d: any) => { const { source: _source, ...rest } = d; return rest; }),
         ledger,
@@ -2298,6 +3234,14 @@ export const Actions = {
         sources: sourceRows.map((s: any) => ({ id: s.id, name: s.name, sourceType: s.sourceType, coverage: s.coverage, caveat: s.caveat, trustLevel: s.trustLevel, sortOrder: s.sortOrder })),
         watchlist: watchRows.filter((w: any) => !isHiddenWatchStatus(w.status)).map((w: any) => ({ id: w.id, name: w.name, kind: w.kind, priceContext: w.priceContext, thesis: w.thesis, actionRule: w.actionRule, lastChecked: w.lastChecked, status: w.status, sortOrder: w.sortOrder, scoutId: w.scoutId ?? scoutForWatch(w.name), setName: (w.setName as string) ?? "", cardNumber: (w.cardNumber as string) ?? "", intent: (w.intent as string) ?? "", gradeLabel: (w.gradeLabel as string) ?? "", maxBuyUsd: (w.maxBuyUsd as number | null) ?? parseMaxBuy(w.priceContext as string) })),
         scoutConfigs: scoutConfigsOut,
+        rawCards: rawCardsOut,
+        rawTotals,
+        repricing,
+        rawForecasts: rawForecastsOut,
+        rawPricePoints: (rawPointRowsAll as any[]).map((p: any) => ({ rawCardId: p.rawCardId as number, priceUsd: p.priceUsd as number, source: p.source as string, recordedOn: p.recordedOn as string })),
+        rawSales: (rawSaleRowsAll as any[]).map((s: any) => ({ id: s.id as number, rawCardId: s.rawCardId as number, saleDate: s.saleDate as string, price: s.price as number, source: s.source as string, description: s.description as string, verified: (s.verified as number) !== 0 })),
+        rawTrackRecord,
+        suggestions: suggestionsOut,
         totals: {
           officialTotal: Math.round(officialTotal * 100) / 100,
           vaultSumPriced: Math.round(vaultSum * 100) / 100,
@@ -2308,6 +3252,8 @@ export const Actions = {
           topHoldingValue: top?.effectiveUsd ?? 0,
           topHoldingPct: officialTotal > 0 && top ? Math.round(((top.effectiveUsd ?? 0) / officialTotal) * 1000) / 10 : 0,
           costSummary,
+          rawEstTotal: rawTotals.totalEstUsd,
+          combinedTotal: Math.round((officialTotal + rawTotals.totalEstUsd) * 100) / 100,
         },
         logs: logRows.map((l: any) => ({ id: l.id, ranAt: l.ranAt.toISOString(), summary: l.summary, cardsChecked: l.cardsChecked })),
         forecasts: forecastsOut,
@@ -2577,8 +3523,10 @@ export const Actions = {
       await ensureOwnerReportedEnded(ctx);
       await ensureOwnerReportedAllEnded(ctx);
       await ensureClosedAuctionAlerts(ctx);
+      await ensureStaleLiveListings(ctx);
+      await ensureKeptValueEvidenceExclusion(ctx);
       const db = ctx.db<typeof schema>();
-      let summary = "Daily price refresh — PICCLICK NOT SERVED (links broken, removed Oct 9, 2026: PicClick findings are withheld and PicClick candidates are discarded at capture — eBay, TCGplayer, Mercari, Yahoo Japan, Fanatics Collect and direct marketplace links remain). Prices re-check (scout sweeps are decoupled and run every ~2 hours via scoutSweep, newly-listed BIN first; ≥15% under comp pins Tier 1, 8–15% under shows as Tier 2 Close; sweeps capture EVERY priced listing for tracked cards into the Market Terminal — ask vs market % with a deal flag at ≤80% — so the Terminal is a full listing census like Cardboard Terminal, not a deals-only feed, while pinned deals keep the strict verified-live bar), and prices re-check against the SOURCE HIERARCHY (Oct 14, 2026): (1) eBay SOLD search PRIMARY (signed-in session; completed/sold search renders per-sale prices + dates; exact printing + grade mandatory; clean price = sold at that price and bookable; struck-through / best-offer-accepted = true price hidden, flagged context only, never a clean comp); (2) Fanatics Collect co-primary for auctions / high-end; (3) major auction houses; (4) aggregators (PriceCharting, PSA, CardTrack) CROSS-CHECK / CONTEXT ONLY — never the filed source when an eBay sold record exists, never named in a verified filing. SESSION-EXPIRY FALLBACK: a run that finds the session signed out / walled / prices not rendering must SAY SO LOUDLY at the top of its summary and label fallback filings as fallback — never a silent downgrade. pokeprices.io with caution (never unlabeled, never sole source); pokeinvesting.com for PSA 10 values / pop only (no sales); Collektr and CardCodex as asks only — and Collektr is SCRAPPED for eBay ended/sold data (Oct 14, 2026): never a relay for ended listings in any capacity, direct eBay sold search only; eBay listing pages and PSA cert pages are not sold data. Unpriced CGC cards, unverified estimates and watchlist prices re-checked — including the silver-border WC raw targets (TCGplayer-tracked values vs max-buys) and the Japanese Vending Series hunt (first refresh establishes Japanese comps; no max-buy until then). OFFICIAL VALUE POLICY (Oct 10, 2026 — owner: 'make the official number based off comps / live'): the headline portfolio total is COMP-BASED — every card's official value is its latest checked price from verified comps / live checks, and saveRefreshFindings revalues the officials (and today's snapshot) automatically when findings land. The Oct 9 freeze is retired. No card is locked — the owner-kept lock system was removed Oct 14, 2026 (owner: values fully automated, regardless of where they land), so every card revalues from verified comps under the multiple-verified-sales rule; unverified seller-reported prints stay excluded forever. Cards unlocked from former kept values float to their own printing's verified comps; never use a different printing as a comp.";
+      let summary = "Daily price refresh — PICCLICK NOT SERVED (links broken, removed Oct 9, 2026: PicClick findings are withheld and PicClick candidates are discarded at capture — eBay, TCGplayer, Mercari, Yahoo Japan, Fanatics Collect and direct marketplace links remain). Prices re-check (scout sweeps are decoupled and run every ~2 hours via scoutSweep, newly-listed BIN first; ≥15% under comp pins Tier 1, 8–15% under shows as Tier 2 Close; sweeps capture EVERY priced listing for tracked cards into the Market Terminal — ask vs market % with a deal flag at ≤80% — so the Terminal is a full listing census like Cardboard Terminal, not a deals-only feed, while pinned deals keep the strict verified-live bar), and prices re-check against the SOURCE HIERARCHY (Oct 14, 2026): (1) eBay SOLD search PRIMARY (signed-in session; completed/sold search renders per-sale prices + dates; exact printing + grade mandatory; clean price = sold at that price and bookable; struck-through / best-offer-accepted = true price hidden, flagged context only, never a clean comp); (2) Fanatics Collect co-primary for auctions / high-end; (3) major auction houses; (4) aggregators (PriceCharting, PSA, CardTrack) CROSS-CHECK / CONTEXT ONLY — never the filed source when an eBay sold record exists, never named in a verified filing. SESSION-EXPIRY FALLBACK: a run that finds the session signed out / walled / prices not rendering must SAY SO LOUDLY at the top of its summary and label fallback filings as fallback — never a silent downgrade. pokeprices.io with caution (never unlabeled, never sole source); pokeinvesting.com for PSA 10 values / pop only (no sales); Collektr and CardCodex as asks only — and Collektr is SCRAPPED for eBay ended/sold data (Oct 14, 2026): never a relay for ended listings in any capacity, direct eBay sold search only; eBay listing pages and PSA cert pages are not sold data. Unpriced CGC cards, unverified estimates and watchlist prices re-checked — including the silver-border mid-era theme (EX era 2003–2007 SET cards — ex, Gold Stars, holos and stamped reverse holos; World Championship deck reprints are NOT followed — Oct 21, 2026 owner correction: never re-check, re-price or suggest a WC deck card) and the Japanese Vending Series hunt (first refresh establishes Japanese comps; no max-buy until then). OFFICIAL VALUE POLICY (Oct 10, 2026 — the owner: 'make the official number based off comps / live'): the headline portfolio total is COMP-BASED — every card's official value is its latest checked price from verified comps / live checks, and saveRefreshFindings revalues the officials (and today's snapshot) automatically when findings land. The Oct 9 freeze is retired. No card is locked — the owner-kept lock system was removed Oct 14, 2026 (the owner: values fully automated, regardless of where they land), so every card revalues from verified comps under the multiple-verified-sales rule; unverified seller-reported prints stay excluded forever. Cards unlocked from former kept values float to their own printing's verified comps; never use a different printing as a comp. CARD LADDER DISCOVERY (Oct 20, 2026): Card Ladder is a registered Aggregator value / Supporting source and a DISCOVERY step in every refresh — consult it (cert or card+grade search) to spot recent sales across BOTH primary venues (eBay + Fanatics Collect) in one pass; it also carries ACCEPTED best-offer amounts from licensed eBay sales data that eBay's public sold UI hides. Any candidate it surfaces must be verified at the venue (eBay sold / Fanatics Collect) before filing as a verified comp; an accepted best-offer amount it reports may be filed as labeled aggregator evidence (verified=false, source naming Card Ladder) only when the venue check cannot surface the sale, with the description stating both aggregator sources when two agree (e.g. Card Ladder + PSA sales feed). Free view shows only the 5 most recent sales; estimates and population are Pro-gated; a Card Ladder row never moves a value. TWO-SOURCE CORROBORATION RULE (Oct 21, 2026 — mandatory, generalized from the PSA-feed rule; the cautionary case is the Oct 20, 2026 full sweep, log 107, whose 'page-verified' prices failed corroboration on SEVEN cards — the three retracted Mewtwo Black Star Promo prints, the $305 Birds print, the $378/$355 Crobat prints, and the unsupported Charmander / Mega Charizard X / Eevee Old Maid figures): EVERY sale files as verified ONLY when TWO of {eBay sold page, PSA sales feed / cert sales table, Card Ladder cert page} agree on its price, date and type, with the verbatim listing URL recorded on the filing (venue source label on the filing, the agreeing sources cited in its provenance, the full two-source provenance filed as a context record on the cert). A price seen in only one place — a search snippet, a single aggregator, or one run's own reading of a page — files as context (verified=false), NEVER as a comp, and never sets a checked price. This covers PSA-feed sales exactly as it covers every other filing: a sale sourced from PSA's cert sales history / sales feed is corroborated against Card Ladder's cert page BEFORE any 'uncorroborated' flag is applied, and a PSA-feed sale may NOT be excluded solely because direct eBay re-verification is unavailable — eBay error walls are a known recurring condition.";
       // (Refresh log is inserted AFTER the research dispatch below, so the
       // stored summary includes the dispatch result — the old code logged
       // "queued" before a dispatch that silently never happened.)
@@ -2608,7 +3556,47 @@ export const Actions = {
       } catch (e) {
         summary += ` Forecast engine pass FAILED (${e instanceof Error ? e.message.slice(0, 120) : "unknown error"}) — no forecasts were graded or issued by this run; official values unchanged.`;
       }
-      const refreshPrompt = "Research current market prices for this Pokemon graded-card portfolio. SOURCE HIERARCHY (Oct 14, 2026 — owner law for ALL evidence collection): (1) eBay SOLD search is the PRIMARY comp source — the working browser carries the owner's signed-in eBay session (he signed in himself; never enter credentials), so completed/sold search (LH_Sold=1&LH_Complete=1) renders per-sale prices + dates: pull each checked card's sold results FIRST, match the EXACT printing + grade (wrong-printing results — e.g. promo variants sharing a name — are NOT comps), and file distinct verified sales from there first. eBay capture rules: a CLEAN displayed price means it sold at that price and is bookable; a STRUCK-THROUGH price / 'Best offer accepted' means the true price is HIDDEN — file it ONLY as flagged hidden-price context, never as a clean comp at the displayed figure. (2) Fanatics Collect stays CO-PRIMARY for auctions / high-end. (3) Major auction houses (Heritage, Goldin, PWCC) unchanged. (4) Aggregators (PriceCharting, CardTrack, PSA estimates and kin) are CROSS-CHECK / CONTEXT ONLY — never the filed source for a sale when an eBay sold record exists, and never named in a verified filing (the classifier rule below stands). SESSION-EXPIRY FALLBACK (mandatory): if the eBay session is signed out, walled, or sold prices are not rendering, SAY SO LOUDLY at the TOP of your saveRefreshFindings summary (start it with 'EBAY SESSION FALLBACK:') and proceed with Fanatics / auction / aggregator-context filings clearly LABELLED as the fallback — never silently degrade to aggregator-only evidence while claiming the usual standard. General source list (under the hierarchy above): eBay sold, Fanatics Collect, major auction houses, then aggregators as cross-check only. THE SLICE (unchanged breadth — the owner, Oct 12, 2026: leave the rotation as it is): check roughly 8-14 owned cards this run — the still-unpriced cards and the unverified-estimate cards while they remain unverified, plus a rotating spot-check slice across the rest of the collection — the spot-check slice rotates across runs (Gengar, Magikarp and Lugia were the original examples), plus the watchlist and theme re-checks below. Do NOT attempt all 45 owned cards in one run. DEPTH PROTOCOL (Oct 13, 2026 — depth per checked card, not a wider slice): for EACH owned card you check, research its completed sales across the trailing 180 days and file EVERY distinct verified sold comp you can source (cap ~10 per card per run), not just the latest one — forecast eligibility needs at least 3 verified sold comps in the trailing 180 days with the latest no more than 90 days old, and one-comp-per-run filing is why almost every card sits below that bar. Before researching, read the evidence already on file (getPortfolio sales evidence, or the inspectSalesEvidence diagnostics) and work the slice in this order: (1) cards with exactly 2 verified comps on file in the window — one more sourced sale makes them forecast-eligible; (2) cards with exactly 1; (3) cards whose latest verified comp is oldest; (4) the rest of the slice. VERIFIED means an actual completed sale at eBay sold, Fanatics Collect, or a major auction house (Heritage, Goldin, PWCC) with a readable CLEAN price. The owner's eBay rule: a clean displayed price means it sold at that price; a STRUCK-THROUGH price means a lower best offer was accepted and the true price is hidden — file struck-through sales ONLY as flagged hidden-price context (the description must state the true price is hidden and unknown), NEVER as a clean comp, and never let one be the filing that sets a checked price. FILING FORMAT (mandatory — the dashboard's forecast-comp classifier reads your labels literally): each sale is its own saveRefreshFindings update; the source label names the PRIMARY VENUE ONLY (eBay sold / Fanatics Collect / Goldin / Heritage Auctions / PWCC / Mercari JP sold / Yahoo Japan sold); the description carries the sale facts only (card + grade, seller, end date, price basis including buyer's premium where applicable, cert number when printed, and the verbatim sold-listing or result URL). NEVER name an aggregator index (PriceCharting, CardTrack, PSA value estimates, Sports Card Investor, pokeprices) anywhere in a verified filing's source or description — any filing that mentions one is classified as aggregator context and the sale is lost as a comp. If a sale is visible only through an aggregator's table and the underlying marketplace sale cannot be identified, file it as aggregator-labelled context instead (source: Aggregator value with the index named), never as a verified comp. ORDER WITHIN A CARD: file a card's updates oldest sale first — the LAST update filed for a card sets its checked price, so a card's batch ends with its most recent REPRESENTATIVE clean verified sale. File any aggregator context for a card BEFORE its verified sales. A flagged single-print outlier (far outside the card's own cluster — see the Diamond and Pearl rule below) is filed in date order with the flag in its description, EXCEPT when it is the newest sale: then file it just before the most recent representative clean sale and say so in your saveRefreshFindings summary, so the official value rests on the cluster, never on one print. Every card is in the normal rotation (the owner-kept lock system was REMOVED Oct 14, 2026 at the owner's instruction — values are fully automated, regardless of where they land): verified sales are filed as sold comps and DO move official values under the policy below. The forecast engine grades and issues automatically inside refreshPrices from the evidence on file — your depth filings are what it eats; you take no forecast action yourself. OFFICIAL VALUE POLICY (Oct 10, 2026): the portfolio's official number is COMP-BASED — for every card, with NO exceptions (the owner-kept lock system was removed Oct 14, 2026), the checked price you report via saveRefreshFindings BECOMES that card's official value and moves the headline total, so report the price the verified comps actually support (eBay sold primary, Fanatics Collect co-primary for auctions/high-end; aggregator values labelled cross-check/context only and never a sole source where sold comps exist). There are NO locked or owner-kept values anymore — every card revalues from its verified comps, even when the comp-based value lands far from an old kept figure; never soften, floor or blend a value toward an old kept figure. Cards unlocked from former kept values float to their own printing's verified comps, which BECOME their official values; never use a different printing of the same character as a comp. ALSO re-check the acquisition watchlist: Japanese Mega Venusaur ex SAR PSA 10 and Mega Lucario ex SAR PSA 10 vs their English SIR raw prices, Japanese 151 Art Rare trio PSA 10 (Bulbasaur 166, Charmander 168, Squirtle 170), English 151 second-tier IRs (Bulbasaur 166, Squirtle 170, Alakazam ex SIR, Erikas Invitation SIR - Mar 2026 prices are stale), SWSH sealed box prices and sales volume (Lost Origin, Brilliant Stars, Silver Tempest), Yu Nagaba Eeveelution PSA 9 singles, 30th Anniversary sealed secondary prices vs MSRP, and the do-not-buy list (Giratina V Alt Art PSA 10, Prismatic Umbreon ex SIR, 151 Charizard ex SIR) to confirm they are still at the top. ALSO re-check the mid-era / vintage themes: LV.X PSA 9 prices (esp. Porygon-Z and Japanese Glaceon LV.X) after PSA 10 Fanatics sales, Southern Islands PSA 8/9 vs PSA 10, Crystal category momentum and non-Charizard Crystal / Aquapolis / Skyridge holo mid grades, HGSS non-Gengar Primes, LEGEND pairs and Call of Legends SL shinies raw NM, EX-era stamped reverse holos, XY secret rares, and Cosmic Eclipse / Team Up lagging singles vs sealed box prices. For Diamond and Pearl era, only trust multiple confirmed PAID sales - flag any single-print spike (e.g. Cresselia +15900 percent) as suspected manipulation, never as a price. ALSO re-check the SILVER-BORDER WORLD CHAMPIONSHIP (WC) group: TCGplayer-tracked WC deck raw values and eBay sold for each WC target on the watchlist, against its recorded max-buy. Targets are RAW near-mint grading candidates ONLY - never recommend a graded PSA 10 WC card (already top of market). Treat any single anomalous PSA 10 print as an anomaly, never as a comp. WC is a thin market that was bulk for two decades: buy signals require multiple confirmed paid sales, top species only, and verification of silver border + signature + WC back. ALSO run the JAPANESE VENDING SERIES hunt (Eevee scout, Yahoo Japan / Mercari / eBay JP sellers): unpeeled Series 1-3 sheets and clean glossy singles (Ooyamas Pikachu Series 3, Snorlax Series 1, starters / Eevee / Porygon singles). On the FIRST refresh, establish real comps from confirmed Japanese sales for each vending target and update its priceContext with the comp, source marketplace and date, labelled Japanese-source comp; only after comps exist may a max-buy be proposed. Until then keep price research on first refresh - NEVER invent a vending price or max-buy, never price vending cards off US asks, and always note condition (peel / curl / gloss wear) because it drives value in this thin niche. Update watchlist priceContext and lastChecked via the dashboard data when sourced. Call saveRefreshFindings with sourced prices, dates and sources. Never invent a price. PRICE POINTS (Oct 14, 2026): whenever a re-check gives a watchlist item ONE defensible current reference figure (verified sold comp preferred, labelled ask otherwise), ALSO call saveWatchPricePoint for that item with the figure and its source type, so its dated price-point history accrues. SOURCE RULES (mandatory): label every figure with its source type - verified sold comp (eBay sold primary, Fanatics Collect co-primary), aggregator value (PriceCharting, PSA estimates, CardTrack), active listing/ask (Collektr, CardCodex, eBay listing pages ebay.com/ebay.de), cert verification (PSA cert pages - never a price), or seller-reported/unverified. pokeprices.io is USE WITH CAUTION: it produced a dubious $2500 PSA 10 sale and unlabeled Mewtwo sales that the owner EXCLUDED - never use it unlabeled or as a sole comp source. pokeinvesting.com is values/population ONLY (it lists no individual sales) - never cite it as a comp. Collektr and CardCodex are asks only, never sold prices. COLLEKTR SCRAP (Oct 14, 2026 — owner order): Collectr is PROHIBITED as a source for eBay ended/sold listings in any capacity — never use it, cite it, or relay its data for ended/sold listings; direct eBay sold search (the signed-in session) is the ONLY eBay ended source, and Fanatics Collect is co-primary for auctions. Aggregator or single-source prints NEVER override verified sold comps. SCOUT DUTY: also sweep live listings for watchlist targets (eBay graded slabs, TCGplayer raw, Yahoo Japan/Mercari/eBay JP Japanese listings, sealed at MSRP). TERMINAL CENSUS: for every live listing you open for a tracked card (owned or watchlist) at ANY price — at, under or over market — call saveMarketListing with its subjectKey (owned-<cert> / watch-<id> from getPortfolio's terminal data), verbatim listing URL, asking price, market value, marketplace, seller and ships-from when shown; the Market Terminal must show the full listing census priced as % of market, not only under-market finds. Save each under-market candidate (at least 15 percent under verified comp, or 8-15 percent for Tier 2) via saveScoutFind with marketplace, seller if shown, asking price, verified comp, date and scoutId. HARD LINK RULE: a find only PINS to the deal feed when saveScoutFind receives the real, reachable listing URL copied verbatim from the listing page - never construct, shorten or guess a listing URL. POSTING RULE (Oct 13, 2026): the server re-checks the listing at save time — if its checker cannot positively verify the listing live (bot-blocked), saveScoutFind returns pinned=false and the find is filed as Stale — unverified in the Ledger, NOT pinned and NOT a posted deal; never report such a find (or a refused/Gone save) as a pinned or posted find. A candidate with no reachable listing URL must be saved with listingUrl omitted and linkState sighting - it stays an unverified sighting below the pinned deals and never counts as a pinned deal. LIVENESS RULE (mandatory): NEVER save an ended, sold, or out-of-stock listing as a find — open the listing page and confirm it is currently live and for sale before saving a FIND; the server re-checks the page at save time and again on every 2-hourly sweep, and files positively-ended listings as Gone/Expired, never live. Market Terminal census listings (saveMarketListing) follow the looser Terminal bar: they post even when the server's own re-check is bot-blocked, labelled unverified, and leave only on positive ended evidence. PASSED ITEMS RULE (mandatory): The owner passes on suggestions by marking them Passed/hidden in the data - NEVER re-suggest, re-add, re-price or resurrect any watchlist item or deal find whose record is Passed/passed, and never suggest a new item that is the same card/theme as a passed one. Passed records are kept precisely so you skip them; they render nowhere on the page. PICCLICK RULE (mandatory): PicClick is NOT SERVED — every PicClick link was broken and it was removed Oct 9, 2026. NEVER save, pin, cite, or follow any URL on a picclick domain (picclick.com, picclick.co.uk, picclick.* any TLD); discard PicClick candidates at capture and use the direct marketplace listing (eBay, TCGplayer, Mercari, Yahoo Japan, Fanatics Collect) instead, or skip the candidate. OWNER-REPORTED ENDED RULE (mandatory): listings the owner has reported ended are filed Gone/Expired in the data and the server refuses their URLs — NEVER re-save, re-pin or resurrect those listings. OWNER BLANKET RULE (mandatory): if the owner reports that all scout listings on file have ended, every finding/listing stored before that report is filed Gone/Expired with an owner-reported reason and is terminal the same way; NEVER re-save, re-pin or resurrect any of them. Only a listing genuinely first found after such a report may be posted to the Terminal, and only one with fresh positive live proof may be PINNED as a deal.";
+      // Raw forecast engine (Oct 20, 2026): same pass discipline on
+      // the raw basis — grades matured raw forecasts and issues fresh
+      // ones from raw comps + raw price history only.
+      try {
+        summary += await runRawForecastEngine(ctx);
+      } catch (e) {
+        summary += ` Raw forecast engine pass FAILED (${e instanceof Error ? e.message.slice(0, 120) : "unknown error"}) — no raw forecasts were graded or issued by this run; raw estimates unchanged.`;
+      }
+      // Today's snapshot carries the combined components from today
+      // forward (graded + raw est. + combined) — never backfilled.
+      try { await upsertTodaySnapshot(ctx, "Daily refresh snapshot — graded official + raw est. raw NM + combined total (saveRefreshFindings / saveRawFindings revalue it when today's findings land)."); } catch { /* best-effort */ }
+      // Suggested hunts recompute (Oct 15, 2026): derived from the
+      // verified tape on file, so this refresh's filings are exactly
+      // what the next read derives from — the count is logged here so
+      // the recompute is on record, and dismissed suggestions (owner
+      // PASS rule) stay dismissed.
+      try {
+        const sugCards = await db.select().from(schema.cards);
+        const sugSales = await db.select().from(schema.salesEvidence);
+        const sugWatch = await db.select().from(schema.watchlist);
+        let sugPoints: any[] = []; try { sugPoints = await db.select().from(schema.watchPricePoints); } catch { /* points table */ }
+        let sugFc: any[] = []; try { sugFc = await db.select().from(schema.cardForecasts); } catch { /* forecasts table */ }
+        const sugPop = new Map<string, number>(); try { for (const p of await db.select().from(schema.popHistory) as any[]) sugPop.set(p.cert as string, p.popTotal as number); } catch { /* pop table */ }
+        const sugs = computeSuggestions({ cards: sugCards as any[], salesRows: sugSales as any[], watchRows: sugWatch as any[], watchPoints: sugPoints as any[], fcRows: sugFc as any[], popByCert: sugPop, dismissed: await dismissedSuggestionSet(ctx) });
+        summary += ` Suggested hunts recomputed from the verified tape: ${sugs.length} live suggestion${sugs.length === 1 ? "" : "s"} (${sugs.filter(s => s.kind === "trending").length} trending, ${sugs.filter(s => s.kind === "sleeper").length} sleeper${sugs.filter(s => s.kind === "sleeper").length === 1 ? "" : "s"}) — no basis, no suggestion; dismissed forms stay dismissed.`;
+      } catch { /* suggestions are derived on read regardless */ }
+      /* ——— RAW REFRESH SLICE (Oct 20, 2026) ———
+         The raw half of this run: grade candidates + top-value rows
+         every run, plus a 50-row rotation (≈weekly full coverage of
+         the ~347-row binder); fullSweep re-prices every counted row.
+         The slice list is embedded in the research brief below and
+         the coverage is stated in the refresh summary/log. */
+      let rawSliceInfo = { slice: [] as any[], alwaysCount: 0, rotatingCount: 0, totalCounted: 0 };
+      try {
+        const rawRowsForSlice = await db.select().from(schema.rawCards);
+        rawSliceInfo = rawRefreshSlice(rawRowsForSlice as any[], !!args.fullSweep, new Date().toISOString().slice(0, 10));
+      } catch { /* raw table just migrated — slice empty this run */ }
+      summary += ` RAW PRICE REFRESH (Oct 21, 2026 — owner law: raw pricing is PriceCharting / TCGplayer ONLY): this run re-prices ${rawSliceInfo.slice.length} raw row(s) of ${rawSliceInfo.totalCounted} counted (${rawSliceInfo.alwaysCount} every-run rows — grade candidates ≥ $20/copy plus the top 25 by line value — and ${rawSliceInfo.rotatingCount} rotating rows; rotation is ${RAW_ROTATION_SIZE}/run so the full binder re-prices roughly weekly${args.fullSweep ? "; FULL SWEEP: every counted raw row is in this run's slice" : ""}). Raw values come ONLY from the PriceCharting ungraded price for the exact printing (source "PriceCharting raw"), or — when PriceCharting lacks the exact printing — the TCGplayer Near Mint market price (source "TCGplayer market"). No eBay sold, no Card Ladder, no graded prices, no asks for raw values; rows with no exact source keep their last value and valued date — never an invented price. Each revaluation writes a dated raw price-history point labeled with its source and the row's rubric advisor call recomputes from the new price on read. Raw forecasts re-issue/grade from the raw price history on the raw basis only (graded comps never enter).`;
+      const rawSliceList = rawSliceInfo.slice.map((r: any) => `#${r.id} ${r.name} — ${r.printing} (Binder ${r.binder}, ${r.language}, qty ${r.quantity}, current est $${(r.estValueUsd as number).toFixed(2)}/copy, valued ${r.valuedAsOf}${r.variantFlag === 1 ? ", VARIANT UNRESOLVED — priced as the cheaper variant; keep it priced as the cheaper variant and keep the flag" : ""})`).join("; ");
+      const rawBrief = rawPricingBrief(rawSliceList, rawSliceInfo.slice.length, rawSliceInfo.totalCounted);
+      const refreshPrompt = "Research current market prices for this Pokemon graded-card portfolio. SOURCE HIERARCHY (Oct 14, 2026 — owner law for ALL evidence collection): (1) eBay SOLD search is the PRIMARY comp source — the working browser carries the owner's signed-in eBay session (he signed in himself; never enter credentials), so completed/sold search (LH_Sold=1&LH_Complete=1) renders per-sale prices + dates: pull each checked card's sold results FIRST, match the EXACT printing + grade (wrong-printing results — e.g. promo variants sharing a name — are NOT comps), and file distinct verified sales from there first. eBay capture rules: a CLEAN displayed price means it sold at that price and is bookable; a STRUCK-THROUGH price / 'Best offer accepted' means the true price is HIDDEN — file it ONLY as flagged hidden-price context, never as a clean comp at the displayed figure. (2) Fanatics Collect stays CO-PRIMARY for auctions / high-end. (3) Major auction houses (Heritage, Goldin, PWCC) unchanged. (4) Aggregators (PriceCharting, CardTrack, PSA estimates and kin) are CROSS-CHECK / CONTEXT ONLY — never the filed source for a sale when an eBay sold record exists, and never named in a verified filing (the classifier rule below stands). SESSION-EXPIRY FALLBACK (mandatory): if the eBay session is signed out, walled, or sold prices are not rendering, SAY SO LOUDLY at the TOP of your saveRefreshFindings summary (start it with 'EBAY SESSION FALLBACK:') and proceed with Fanatics / auction / aggregator-context filings clearly LABELLED as the fallback — never silently degrade to aggregator-only evidence while claiming the usual standard. General source list (under the hierarchy above): eBay sold, Fanatics Collect, major auction houses, then aggregators as cross-check only. CARD LADDER DISCOVERY STEP (Oct 20, 2026 — mandatory): for each card you check, ALSO consult Card Ladder (search by cert number when the card has one, else card + grade) — it shows eBay + Fanatics Collect sales in ONE list, so a single pass spots recent sales across both primary venues, and it carries ACCEPTED best-offer amounts from licensed eBay sales data, which eBay's own public sold UI hides. Treat every Card Ladder row as a DISCOVERY LEAD: any candidate sale it surfaces must be verified at the venue (eBay sold search / Fanatics Collect results) before you file it as a verified comp, filed under the VENUE's source label per the filing format below. An accepted best-offer amount Card Ladder reports may be filed as labeled AGGREGATOR evidence (verified=false, source: 'Card Ladder — aggregator (eBay best-offer accepted price; also reported by PSA sales feed)' or the equivalent naming Card Ladder) ONLY when the venue check cannot surface the sale (e.g. a non-.com eBay best-offer eBay public search does not show); when two aggregator sources agree on the sale, the description must state both sources. Card Ladder's free view shows only the 5 most recent sales, and its value estimates and population figures are Pro-gated — never cite a Card Ladder estimate as a price, and never let a Card Ladder row set a checked price. TWO-SOURCE CORROBORATION RULE (Oct 21, 2026 — mandatory, generalized from the PSA-feed rule; the cautionary case is the Oct 20, 2026 full sweep, log 107, whose 'page-verified' prices failed corroboration on SEVEN cards — the three retracted Mewtwo Black Star Promo prints, the $305 Birds print, the $378/$355 Crobat prints, and the unsupported Charmander / Mega Charizard X / Eevee Old Maid figures): EVERY sale files as verified ONLY when TWO of {eBay sold page, PSA sales feed / cert sales table, Card Ladder cert page} agree on its price, date and type, with the verbatim listing URL recorded on the filing (venue source label on the filing, the agreeing sources cited in its provenance, the full two-source provenance filed as a context record on the cert). A price seen in only one place — a search snippet, a single aggregator, or one run's own reading of a page — files as context (verified=false), NEVER as a comp, and never sets a checked price. This covers PSA-feed sales exactly as it covers every other filing: a sale sourced from PSA's cert sales history / sales feed is corroborated against Card Ladder's cert page BEFORE any 'uncorroborated' flag is applied, and a PSA-feed sale may NOT be excluded solely because direct eBay re-verification is unavailable — eBay error walls are a known recurring condition. THE SLICE (unchanged breadth — the owner, Oct 12, 2026: leave the rotation as it is): check roughly 8-14 owned cards this run — the still-unpriced cards and the unverified-estimate cards while they remain unverified, plus a rotating spot-check slice across the rest of the collection — the spot-check slice rotates across runs (Gengar, Magikarp and Lugia were the original examples), plus the watchlist and theme re-checks below. Do NOT attempt all 45 owned cards in one run. DEPTH PROTOCOL (Oct 13, 2026 — depth per checked card, not a wider slice): for EACH owned card you check, research its completed sales across the trailing 180 days and file EVERY distinct verified sold comp you can source (cap ~10 per card per run), not just the latest one — forecast eligibility needs at least 3 verified sold comps in the trailing 180 days with the latest no more than 90 days old, and one-comp-per-run filing is why almost every card sits below that bar. Before researching, read the evidence already on file (getPortfolio sales evidence, or the inspectSalesEvidence diagnostics) and work the slice in this order: (1) cards with exactly 2 verified comps on file in the window — one more sourced sale makes them forecast-eligible; (2) cards with exactly 1; (3) cards whose latest verified comp is oldest; (4) the rest of the slice. VERIFIED means an actual completed sale at eBay sold, Fanatics Collect, or a major auction house (Heritage, Goldin, PWCC) with a readable CLEAN price. the owner's eBay rule: a clean displayed price means it sold at that price; a STRUCK-THROUGH price means a lower best offer was accepted and the true price is hidden — file struck-through sales ONLY as flagged hidden-price context (the description must state the true price is hidden and unknown), NEVER as a clean comp, and never let one be the filing that sets a checked price. FILING FORMAT (mandatory — the dashboard's forecast-comp classifier reads your labels literally): each sale is its own saveRefreshFindings update; the source label names the PRIMARY VENUE ONLY (eBay sold / Fanatics Collect / Goldin / Heritage Auctions / PWCC / Mercari JP sold / Yahoo Japan sold); the description carries the sale facts only (card + grade, seller, end date, price basis including buyer's premium where applicable, cert number when printed, and the verbatim sold-listing or result URL). NEVER name an aggregator index (PriceCharting, CardTrack, PSA value estimates, Sports Card Investor, pokeprices) anywhere in a verified filing's source or description — any filing that mentions one is classified as aggregator context and the sale is lost as a comp. If a sale is visible only through an aggregator's table and the underlying marketplace sale cannot be identified, file it as aggregator-labelled context instead (source: Aggregator value with the index named), never as a verified comp. ORDER WITHIN A CARD: file a card's updates oldest sale first — the LAST update filed for a card sets its checked price, so a card's batch ends with its most recent REPRESENTATIVE clean verified sale. File any aggregator context for a card BEFORE its verified sales. A flagged single-print outlier (far outside the card's own cluster — see the Diamond and Pearl rule below) is filed in date order with the flag in its description, EXCEPT when it is the newest sale: then file it just before the most recent representative clean sale and say so in your saveRefreshFindings summary, so the official value rests on the cluster, never on one print. Every card is in the normal rotation (the owner-kept lock system was REMOVED Oct 14, 2026 at the owner's instruction — values are fully automated, regardless of where they land): verified sales are filed as sold comps and DO move official values under the policy below. The forecast engine grades and issues automatically inside refreshPrices from the evidence on file — your depth filings are what it eats; you take no forecast action yourself. OFFICIAL VALUE POLICY (Oct 10, 2026): the portfolio's official number is COMP-BASED — for every card, with NO exceptions (the owner-kept lock system was removed Oct 14, 2026), the checked price you report via saveRefreshFindings BECOMES that card's official value and moves the headline total, so report the price the verified comps actually support (eBay sold primary, Fanatics Collect co-primary for auctions/high-end; aggregator values labelled cross-check/context only and never a sole source where sold comps exist). There are NO locked or owner-kept values anymore — every card revalues from its verified comps exactly like every other card, even when the comp-based value lands far from an old kept figure; never soften, floor or blend a value toward an old kept figure. Cards unlocked from former kept values float to their own printing's verified comps, which BECOME their official values; never use a different printing of the same character as a comp, and where a source does not distinguish the printing, the sale is context-only, never a verified comp. ALSO re-check the acquisition watchlist: Japanese Mega Venusaur ex SAR PSA 10 and Mega Lucario ex SAR PSA 10 vs their English SIR raw prices, Japanese 151 Art Rare trio PSA 10 (Bulbasaur 166, Charmander 168, Squirtle 170), English 151 second-tier IRs (Bulbasaur 166, Squirtle 170, Alakazam ex SIR, Erikas Invitation SIR - Mar 2026 prices are stale), SWSH sealed box prices and sales volume (Lost Origin, Brilliant Stars, Silver Tempest), Yu Nagaba Eeveelution PSA 9 singles, 30th Anniversary sealed secondary prices vs MSRP, and the do-not-buy list (Giratina V Alt Art PSA 10, Prismatic Umbreon ex SIR, 151 Charizard ex SIR) to confirm they are still at the top. ALSO re-check the mid-era / vintage themes: LV.X PSA 9 prices (esp. Porygon-Z and Japanese Glaceon LV.X) after PSA 10 Fanatics sales, Southern Islands PSA 8/9 vs PSA 10, Crystal category momentum and non-Charizard Crystal / Aquapolis / Skyridge holo mid grades, HGSS non-Gengar Primes, LEGEND pairs and Call of Legends SL shinies raw NM, EX-era stamped reverse holos, XY secret rares, and Cosmic Eclipse / Team Up lagging singles vs sealed box prices. For Diamond and Pearl era, only trust multiple confirmed PAID sales - flag any single-print spike (e.g. Cresselia +15900 percent) as suspected manipulation, never as a price. ALSO re-check the SILVER-BORDER MID-ERA theme: EX era (2003-2007) SET cards with silver borders — ex cards, Gold Stars, holos and stamped reverse holos from the EX sets (Ruby & Sapphire through Power Keepers); the EX-era stamped reverse re-check above is part of this same theme, and the standing theme item carries no max-buy until the owner sets one for a specific card. WORLD CHAMPIONSHIP EXCLUSION (mandatory — Oct 21, 2026 owner correction): the owner does NOT collect or follow World Championship deck reprints (champion signature on the card, special WC back, not tournament legal) and never asked to — the old Silver-Border WC watchlist group was removed entirely. NEVER re-check, re-price, suggest, file or resurrect a WC deck card in any form; if a search surfaces one, skip it and hunt the SET printing of that card instead. ALSO run the JAPANESE VENDING SERIES hunt (Eevee scout, Yahoo Japan / Mercari / eBay JP sellers): unpeeled Series 1-3 sheets and clean glossy singles (Ooyamas Pikachu Series 3, Snorlax Series 1, starters / Eevee / Porygon singles). On the FIRST refresh, establish real comps from confirmed Japanese sales for each vending target and update its priceContext with the comp, source marketplace and date, labelled Japanese-source comp; only after comps exist may a max-buy be proposed. Until then keep price research on first refresh - NEVER invent a vending price or max-buy, never price vending cards off US asks, and always note condition (peel / curl / gloss wear) because it drives value in this thin niche. Update watchlist priceContext and lastChecked via the dashboard data when sourced. Call saveRefreshFindings with sourced prices, dates and sources. Never invent a price. PRICE POINTS (Oct 14, 2026): whenever a re-check gives a watchlist item ONE defensible current reference figure (verified sold comp preferred, labelled ask otherwise), ALSO call saveWatchPricePoint for that item with the figure and its source type, so its dated price-point history accrues. SOURCE RULES (mandatory): label every figure with its source type - verified sold comp (eBay sold primary, Fanatics Collect co-primary), aggregator value (PriceCharting, PSA estimates, CardTrack), active listing/ask (Collektr, CardCodex, eBay listing pages ebay.com/ebay.de), cert verification (PSA cert pages - never a price), or seller-reported/unverified. pokeprices.io is USE WITH CAUTION: it produced a dubious $2500 PSA 10 sale and unlabeled Mewtwo sales that the owner EXCLUDED - never use it unlabeled or as a sole comp source. pokeinvesting.com is values/population ONLY (it lists no individual sales) - never cite it as a comp. Collektr and CardCodex are asks only, never sold prices. COLLEKTR SCRAP (Oct 14, 2026 — owner order): Collectr is PROHIBITED as a source for eBay ended/sold listings in any capacity — never use it, cite it, or relay its data for ended/sold listings; direct eBay sold search (the signed-in session) is the ONLY eBay ended source, and Fanatics Collect is co-primary for auctions. Aggregator or single-source prints NEVER override verified sold comps. SCOUT DUTY: also sweep live listings for watchlist targets (eBay graded slabs, TCGplayer raw, Yahoo Japan/Mercari/eBay JP Japanese listings, sealed at MSRP). TERMINAL CENSUS: for every live listing you open for a tracked card (owned or watchlist) at ANY price — at, under or over market — call saveMarketListing with its subjectKey (owned-<cert> / watch-<id> from getPortfolio's terminal data), verbatim listing URL, asking price, market value, marketplace, seller and ships-from when shown; the Market Terminal must show the full listing census priced as % of market, not only under-market finds. Save each under-market candidate (at least 15 percent under verified comp, or 8-15 percent for Tier 2) via saveScoutFind with marketplace, seller if shown, asking price, verified comp, date and scoutId. HARD LINK RULE: a find only PINS to the deal feed when saveScoutFind receives the real, reachable listing URL copied verbatim from the listing page - never construct, shorten or guess a listing URL. POSTING RULE (Oct 13, 2026): the server re-checks the listing at save time — if its checker cannot positively verify the listing live (bot-blocked), saveScoutFind returns pinned=false and the find is filed as Stale — unverified in the Ledger, NOT pinned and NOT a posted deal; never report such a find (or a refused/Gone save) as a pinned or posted find. A candidate with no reachable listing URL must be saved with listingUrl omitted and linkState sighting - it stays an unverified sighting below the pinned deals and never counts as a pinned deal. LIVENESS RULE (mandatory): NEVER save an ended, sold, or out-of-stock listing as a find — open the listing page and confirm it is currently live and for sale before saving a FIND; the server re-checks the page at save time and again on every 2-hourly sweep, and files positively-ended listings as Gone/Expired, never live. Market Terminal census listings (saveMarketListing) follow the looser Terminal bar: they post even when the server's own re-check is bot-blocked, labelled unverified, and leave only on positive ended evidence. ADVISOR COPY RULE (mandatory, Oct 16, 2026 — owner order: stop talking about past trades): advisor rationale and every piece of copy you write or update (advisorReason, popInfo, watchlist narrative, journal or committee text) argues from the card's OWN data only — its pop, its verified tape, its concentration, its comps. NEVER reference the owner's past trades, acquisitions, what a card was obtained for, or any card the owner no longer holds as a comparison or benchmark; if stored copy you encounter contains such a reference, rewrite that line to stand on the card's own data rather than repeating it. PASSED ITEMS RULE (mandatory): the owner passes on suggestions by marking them Passed/hidden in the data - NEVER re-suggest, re-add, re-price or resurrect any watchlist item or deal find whose record is Passed/passed, and never suggest a new item that is the same card/theme as a passed one. Passed records are kept precisely so you skip them; they render nowhere on the page. PICCLICK RULE (mandatory): PicClick is NOT SERVED — every PicClick link was broken and it was removed Oct 9, 2026. NEVER save, pin, cite, or follow any URL on a picclick domain (picclick.com, picclick.co.uk, picclick.* any TLD); discard PicClick candidates at capture and use the direct marketplace listing (eBay, TCGplayer, Mercari, Yahoo Japan, Fanatics Collect) instead, or skip the candidate. OCT 10 BLANKET RULE (mandatory): the owner reported on the morning of Oct 10, 2026 that ALL scout listings on file had ended — every finding/listing stored before that report is filed Gone/Expired with an owner-reported reason and is terminal the same way; NEVER re-save, re-pin or resurrect any of them. Only a listing genuinely first found after that report may be posted to the Terminal, and only one with fresh positive live proof may be PINNED as a deal.";
       // Dispatch with the CORRECT agent API: spawnTask(message string,
       // { expectsAction, dedupeKey }). The previous code called
       // agent.send({ title, prompt }) — a shape the SDK does not accept —
@@ -2623,7 +3611,7 @@ export const Actions = {
       // five named CGC cards as priority targets); the daily rotation
       // resumes unchanged on the next ordinary run.
       const fullSweepPrefix = "FULL SWEEP OVERRIDE (owner order, Oct 13, 2026 — THIS RUN ONLY): the paragraph below headed THE SLICE is superseded for this run, including its line 'Do NOT attempt all owned cards in one run'. This run works ALL active owned cards under the same DEPTH PROTOCOL (every distinct verified sold comp in the trailing 180 days, primary-venue-only labels, strikethrough rule, no single-print revalues, order-within-a-card filing rule). PRIORITY TARGETS FIRST — fetch fresh data on the still-unpriced cards before the rest — for each: fresh verified sold comps, checked value confirmed or updated from those comps, pop/info refreshed where sourceable. Then rotate through every remaining active card until each one has either a fresh check or an explicit no-new-comp outcome stated in your saveRefreshFindings summary. No card is locked (the owner-kept locks were removed Oct 14, 2026): every card revalues from verified comps. Pop data refreshes where sources support it; forecasts re-issue/grade through the engine as usual. The rotating slice resumes unchanged after this run. ——— THE STANDARD BRIEF FOLLOWS (its depth, filing, source and scout rules all still apply; only its slice breadth is overridden above): ";
-      const effectivePrompt = args.fullSweep ? fullSweepPrefix + refreshPrompt : refreshPrompt;
+      const effectivePrompt = (args.fullSweep ? fullSweepPrefix + refreshPrompt : refreshPrompt) + rawBrief;
       if (args.fullSweep) summary = "FULL SWEEP (owner-ordered one-time hard push, Oct 13, 2026 — all 45 active cards, five priority CGC cards first; daily rotation unchanged afterwards). " + summary;
       try {
         const res = await ctx.agent.spawnTask(effectivePrompt, { expectsAction: "saveRefreshFindings", dedupeKey: `${args.fullSweep ? "full-sweep" : "daily-refresh"}-${new Date().toISOString().slice(0, 10)}` });
@@ -2688,7 +3676,7 @@ export const Actions = {
       const items = await db.select().from(schema.watchlist);
       const activeItems = (items as any[]).filter(w => !isHiddenWatchStatus(w.status));
       const list = activeItems.map(w => `${w.id} — ${w.name}`).join("; ");
-      const brief = `Re-price every active watchlist item on this Pokemon graded-card dashboard. For EACH item below, find ONE defensible current reference figure: prefer a representative price from verified sold comps (eBay sold, Fanatics Collect, or a major auction house — a clean displayed price means it sold at that price; a struck-through price means a hidden best offer was accepted, so never use it as the figure); where no verified sold reference exists, use a current asking price and label it as an ask in the source type. Call saveWatchPricePoint({ watchId, priceUsd, sourceType }) exactly once per item, with sourceType naming the basis (for example "Verified sold comp — eBay sold", "TCGplayer-tracked market", "Ask — eBay listing"). If no defensible figure exists for an item, skip it — never invent a price. If the eBay session is signed out or sold prices are not rendering, say so in the item's source type label (fallback evidence labelled as such) — never silently downgrade. Do not edit the items' narrative text; price points only. Items: ${list}`;
+      const brief = `Re-price every active watchlist item on the owner's Pokemon graded-card dashboard. For EACH item below, find ONE defensible current reference figure: prefer a representative price from verified sold comps (eBay sold, Fanatics Collect, or a major auction house — a clean displayed price means it sold at that price; a struck-through price means a hidden best offer was accepted, so never use it as the figure); where no verified sold reference exists, use a current asking price and label it as an ask in the source type. Call saveWatchPricePoint({ watchId, priceUsd, sourceType }) exactly once per item, with sourceType naming the basis (for example "Verified sold comp — eBay sold", "TCGplayer-tracked market", "Ask — eBay listing"). If no defensible figure exists for an item, skip it — never invent a price. If the eBay session is signed out or sold prices are not rendering, say so in the item's source type label (fallback evidence labelled as such) — never silently downgrade. Do not edit the items' narrative text; price points only. Items: ${list}`;
       let dispatched = false;
       try {
         const res = await ctx.agent.spawnTask(brief, { expectsAction: "saveWatchPricePoint", dedupeKey: `watch-reprice-${new Date().toISOString().slice(0, 10)}` });
@@ -2716,6 +3704,9 @@ export const Actions = {
       foundAt: z.string().optional(), checkedDate: z.string().optional(),
       underMaxBuy: z.boolean().default(false),
       subjectKey: z.string().optional(), shipsFrom: z.string().nullable().default(null),
+      // Deal shape when the listing page shows it (auction / fixed-price
+      // / best-offer) — read by the scout's deal-shape targeting.
+      listingType: z.enum(["auction", "bin", "best_offer"]).nullable().default(null),
       // Known auction/listing end (ISO datetime) when the listing page
       // shows one — a past end time expires the row automatically.
       endsAt: z.string().nullable().default(null),
@@ -2727,6 +3718,10 @@ export const Actions = {
       // replacement link fabricated. Same for a find whose marketplace
       // is PicClick even if the URL was rewritten.
       if (isPicClickUrl(args.listingUrl) || args.marketplace.toLowerCase().includes("picclick")) return { ok: true as const, pinned: false, tier: 0, id: 0 };
+      // WC EXCLUSION (Oct 21, 2026 — owner correction): a World
+      // Championship deck reprint is not a target in any form —
+      // discarded at capture, never stored, never pinned.
+      if (isWcDeckText(args.cardName)) return { ok: true as const, pinned: false, tier: 0, id: 0 };
       const db = ctx.db<typeof schema>();
       await ensureScouts(ctx);
       await ensurePicClickPurge(ctx);
@@ -2822,6 +3817,33 @@ export const Actions = {
       }
       if (scoutCfg.ceilingUsd != null && args.askingUsd > scoutCfg.ceilingUsd) {
         return { ok: true as const, pinned: false, tier: 0, id: 0 };
+      }
+      /* Targeting expansion gate (Oct 15, 2026): the grouped
+         dimensions — era, card type, grader, grade band, price floor,
+         pop ceiling, momentum, forecast upside, liquidity, deal
+         shape — refuse a find exactly like the ceiling does. The
+         subject is resolved from subjectKey (owned cert / watch id)
+         when present, else inferred from the find's own name + grade
+         label text. Refusal returns the same shape as the ceiling
+         refusal: nothing is filed. */
+      {
+        const hasDims = scoutCfg.eras.length > 0 || scoutCfg.cardTypes.length > 0 || scoutCfg.graders.length > 0 || (scoutCfg.gradeBand && scoutCfg.gradeBand !== "any") || scoutCfg.floorUsd != null || scoutCfg.popCeiling != null || scoutCfg.momentumOnly || scoutCfg.forecastUpsideOnly || scoutCfg.liquidMinSales != null || scoutCfg.dealShapes.length > 0;
+        if (hasDims) {
+          let cert: string | null = null; let watchId: number | null = null; let subjText = `${args.cardName} ${args.gradeLabel}`; let subjYear: number | null = null;
+          const sk = args.subjectKey ?? "";
+          if (sk.startsWith("owned-")) {
+            cert = sk.slice(6);
+            const cardRowsF = await db.select().from(schema.cards);
+            const card: any = (cardRowsF as any[]).find(r => r.cert === cert);
+            if (card) { subjText = `${card.name} ${card.setName} ${card.grader} ${card.grade}`; subjYear = card.year as number; }
+          } else if (sk.startsWith("watch-")) {
+            watchId = Number(sk.slice(6)) || null;
+            if (watchId != null) { const watchRowsF = await db.select().from(schema.watchlist); const w: any = (watchRowsF as any[]).find(r => r.id === watchId); if (w) subjText = `${w.name} ${(w.gradeLabel as string) ?? ""} ${(w.priceContext as string) ?? ""}`; }
+          }
+          const fx = await buildFilterCtx(ctx);
+          const fail = scoutFilterFailure(scoutCfg, { text: subjText, year: subjYear, gradeLabel: args.gradeLabel, priceUsd: args.askingUsd, marketUsd: args.marketUsd, cert, watchId, listingType: args.listingType ?? null }, fx);
+          if (fail) return { ok: true as const, pinned: false, tier: 0, id: 0 };
+        }
       }
       const tier = tierFor(discount, url != null, args.underMaxBuy, scoutCfg.tier1DiscountPct ?? 15);
       // PINNED MEANS POSTED AS PINNED (Oct 13, 2026): a Tier 1 price
@@ -3084,36 +4106,120 @@ export const Actions = {
     },
   }),
 
+  // Raw lifecycle (Oct 15, 2026): state changes on OWNED raw records —
+  // NOT an add-a-card form (there is no manual raw add in v1; the
+  // binders were seeded from the owner's valuation CSVs).
+  // sent_to_grading keeps the row counted (badged "At grading");
+  // return_to_binder reverses it; sold / traded take the row out of
+  // the raw totals but keep it on record (Previously Owned pattern).
+  updateRawCardStatus: defineAction({
+    request: z.object({ id: z.number(), action: z.enum(["sent_to_grading", "return_to_binder", "sold", "traded"]) }),
+    response: rawActionResponse,
+    async handler(ctx, args): Promise<z.infer<typeof rawActionResponse>> {
+      const db = ctx.db<typeof schema>();
+      await ensureRawCards(ctx);
+      const rows = await db.select().from(schema.rawCards);
+      const row: any = (rows as any[]).find(r => r.id === args.id);
+      if (!row) return { ok: false, error: "No raw card with that id was found.", id: null, cert: null };
+      if (row.status === "graduated" || row.status === "sold" || row.status === "traded") return { ok: false, error: "That row has already left the binder (" + row.status.replace(/_/g, " ") + ").", id: row.id, cert: null };
+      const next = args.action === "sent_to_grading" ? "sent_to_grading" as const : args.action === "return_to_binder" ? "in_binder" as const : args.action;
+      await db.update(schema.rawCards).set({ status: next }).where(eq(schema.rawCards.id, args.id));
+      ctx.invalidateQueries();
+      return { ok: true, error: null, id: row.id, cert: null };
+    },
+  }),
+
+  // Graduation (Oct 15, 2026): a raw card comes back from grading —
+  // the owner enters grader + grade + cert and a graded card is
+  // created in the Collection (active, vault estimate = the raw
+  // est. it carried, flagged VERIFY NEXT so the refresh prices it
+  // from verified comps like any other owned card). ONE copy
+  // graduates: a multi-copy row decrements and stays in the binder;
+  // a single-copy row flips to graduated and leaves the raw totals.
+  graduateRawCard: defineAction({
+    request: z.object({ id: z.number(), grader: z.enum(["PSA", "CGC", "BGS", "SGC"]), grade: z.string().min(1).max(20), cert: z.string().min(4).max(40), year: z.number().int().min(1995).max(2030).optional() }),
+    response: rawActionResponse,
+    async handler(ctx, args): Promise<z.infer<typeof rawActionResponse>> {
+      const db = ctx.db<typeof schema>();
+      await ensureRawCards(ctx);
+      const rows = await db.select().from(schema.rawCards);
+      const row: any = (rows as any[]).find(r => r.id === args.id);
+      if (!row) return { ok: false, error: "No raw card with that id was found.", id: null, cert: null };
+      if (row.status === "graduated" || row.status === "sold" || row.status === "traded") return { ok: false, error: "That row has already left the binder (" + row.status.replace(/_/g, " ") + ").", id: row.id, cert: null };
+      const cert = args.cert.trim();
+      const existingCards = await db.select().from(schema.cards);
+      if ((existingCards as any[]).some(c => (c.cert as string) === cert)) return { ok: false, error: "Cert " + cert + " is already in the graded collection.", id: row.id, cert: null };
+      const { setName, number } = splitPrinting(row.printing as string);
+      const year = args.year ?? (/(Base Set|Jungle|Fossil)/.test(setName) ? 1999 : /(Neo)/.test(setName) ? 2000 : 2023);
+      const today = new Date().toISOString().slice(0, 10);
+      await db.insert(schema.cards).values({
+        name: row.name, year, setName, number, grader: args.grader, grade: args.grade.trim(), cert,
+        vaultUsd: row.estValueUsd, checkedUsd: null,
+        advisorCall: "HOLD — VERIFY NEXT",
+        advisorReason: "Graduated from the raw binder on " + today + " — carried in at its raw NM estimate of $" + (row.estValueUsd as number).toFixed(2) + " (valued Oct 15, 2026) as an unverified vault estimate; the daily refresh prices it from verified sold comps like any other owned card.",
+        notes: "Graduated from raw Binder " + row.binder + " (" + row.section + ") on " + today + ". Raw estimate $" + (row.estValueUsd as number).toFixed(2) + " per copy, valued Oct 15, 2026 — estimate only, not a comp.",
+        status: "active", lastChecked: null, popInfo: null, era: year <= 2012 ? "Vintage" : "Modern",
+      });
+      if ((row.quantity as number) > 1) {
+        await db.update(schema.rawCards).set({ quantity: (row.quantity as number) - 1, status: "in_binder" }).where(eq(schema.rawCards.id, args.id));
+      } else {
+        await db.update(schema.rawCards).set({ status: "graduated", graduatedCert: cert }).where(eq(schema.rawCards.id, args.id));
+      }
+      ctx.invalidateQueries();
+      return { ok: true, error: null, id: row.id, cert };
+    },
+  }),
+
   // Owner saves a scout's setup (Oct 14, 2026 — spec R.3): active on/off,
   // hunt focus (target-group keys; empty = all groups), per-scout
   // ceiling, Tier 1 discount threshold, marketplace scope. The 2-hour
   // sweep and the refresh read this; defaults equal today's behavior.
   // Existing five scouts only — this configures, it does not create.
   updateScoutConfig: defineAction({
-    request: z.object({ scoutId: z.string(), isActive: z.boolean().optional(), focusGroups: z.array(z.string()).optional(), ceilingUsd: z.number().positive().nullable().optional(), tier1DiscountPct: z.number().min(1).max(60).nullable().optional(), marketplaces: z.string().max(200).optional() }),
+    request: z.object({ scoutId: z.string(), isActive: z.boolean().optional(), focusGroups: z.array(z.string()).optional(), ceilingUsd: z.number().positive().nullable().optional(), tier1DiscountPct: z.number().min(1).max(60).nullable().optional(), marketplaces: z.string().max(200).optional(), eras: z.array(z.string()).optional(), cardTypes: z.array(z.string()).optional(), graders: z.array(z.string()).optional(), gradeBand: z.string().max(20).optional(), floorUsd: z.number().positive().nullable().optional(), popCeiling: z.number().int().positive().nullable().optional(), momentumOnly: z.boolean().optional(), forecastUpsideOnly: z.boolean().optional(), liquidMinSales: z.number().int().min(1).max(100).nullable().optional(), dealShapes: z.array(z.string()).optional() }),
     response: z.object({ ok: z.literal(true), scoutId: z.string() }),
     async handler(ctx, args): Promise<{ ok: true; scoutId: string }> {
+      if (args.scoutId === "rocket") return { ok: true as const, scoutId: args.scoutId }; // Rocket stays non-configurable.
       const db = ctx.db<typeof schema>();
       const rows = await db.select().from(schema.scoutConfigs);
       const existing = (rows as any[]).find(r => r.scoutId === args.scoutId);
-      const base = existing ? {
-        isActive: (existing.isActive as number) !== 0,
-        focusGroups: String(existing.focusGroups ?? "").split(",").map((s: string) => s.trim()).filter(Boolean),
-        ceilingUsd: (existing.ceilingUsd as number | null) ?? null,
-        tier1DiscountPct: (existing.tier1DiscountPct as number | null) ?? null,
-        marketplaces: (existing.marketplaces as string) ?? "",
-      } : { isActive: true, focusGroups: [] as string[], ceilingUsd: null as number | null, tier1DiscountPct: null as number | null, marketplaces: "" };
+      const base: ScoutConfig = existing ? ((await scoutConfigMap(ctx)).get(args.scoutId) ?? defaultScoutConfig(args.scoutId)) : defaultScoutConfig(args.scoutId);
       const next = {
         isActive: args.isActive !== undefined ? (args.isActive ? 1 : 0) : (base.isActive ? 1 : 0),
         focusGroups: (args.focusGroups !== undefined ? args.focusGroups : base.focusGroups).join(","),
         ceilingUsd: args.ceilingUsd !== undefined ? args.ceilingUsd : base.ceilingUsd,
         tier1DiscountPct: args.tier1DiscountPct !== undefined ? args.tier1DiscountPct : base.tier1DiscountPct,
         marketplaces: args.marketplaces !== undefined ? args.marketplaces : base.marketplaces,
+        eras: (args.eras !== undefined ? args.eras : base.eras).join(","),
+        cardTypes: (args.cardTypes !== undefined ? args.cardTypes : base.cardTypes).join(","),
+        graders: (args.graders !== undefined ? args.graders : base.graders).join(","),
+        gradeBand: args.gradeBand !== undefined ? args.gradeBand : base.gradeBand,
+        floorUsd: args.floorUsd !== undefined ? args.floorUsd : base.floorUsd,
+        popCeiling: args.popCeiling !== undefined ? args.popCeiling : base.popCeiling,
+        momentumOnly: args.momentumOnly !== undefined ? (args.momentumOnly ? 1 : 0) : (base.momentumOnly ? 1 : 0),
+        forecastUpsideOnly: args.forecastUpsideOnly !== undefined ? (args.forecastUpsideOnly ? 1 : 0) : (base.forecastUpsideOnly ? 1 : 0),
+        liquidMinSales: args.liquidMinSales !== undefined ? args.liquidMinSales : base.liquidMinSales,
+        dealShapes: (args.dealShapes !== undefined ? args.dealShapes : base.dealShapes).join(","),
       };
       if (existing) await db.update(schema.scoutConfigs).set(next).where(eq(schema.scoutConfigs.id, existing.id));
       else await db.insert(schema.scoutConfigs).values({ scoutId: args.scoutId, ...next });
       ctx.invalidateQueries();
       return { ok: true as const, scoutId: args.scoutId };
+    },
+  }),
+
+  // Dismiss a Suggested hunt (Oct 15, 2026): the owner's standing PASS
+  // rule — the signature is persisted and that suggestion form is
+  // never re-suggested; a materially changed basis derives a new
+  // signature and may return, visibly dated.
+  dismissSuggestion: defineAction({
+    request: z.object({ signature: z.string().min(4).max(300) }),
+    response: z.object({ ok: z.literal(true) }),
+    async handler(ctx, args): Promise<{ ok: true }> {
+      const db = ctx.db<typeof schema>();
+      try { await db.insert(schema.scoutDismissedSuggestions).values({ signature: args.signature, dismissedAt: new Date().toISOString().slice(0, 10) }); } catch { /* already dismissed */ }
+      ctx.invalidateQueries();
+      return { ok: true as const };
     },
   }),
 
@@ -3287,6 +4393,14 @@ export const Actions = {
       const subjects: HuntSubject[] = [];
       const cfgMap = await scoutConfigMap(ctx);
       const cfgOf = (id: string): ScoutConfig => cfgMap.get(id) ?? defaultScoutConfig(id);
+      /* Targeting expansion (Oct 15, 2026): the grouped dimensions
+         filter sweep subjects through the SAME gate saveScoutFind
+         enforces at capture. Filtered subjects are counted per scout
+         per dimension and named in that scout's sweep note — the log
+         shows which dimension filtered what. */
+      const filterCtx = await buildFilterCtx(ctx);
+      const filteredCounts = new Map<string, Map<string, number>>();
+      const noteFiltered = (scoutId: string, dim: string) => { const m = filteredCounts.get(scoutId) ?? new Map<string, number>(); m.set(dim, (m.get(dim) ?? 0) + 1); filteredCounts.set(scoutId, m); };
       for (const w of watchRows as any[]) {
         if (isHiddenWatchStatus(w.status)) continue;
         if (w.kind === "avoid" || w.kind === "warning") continue;
@@ -3297,13 +4411,17 @@ export const Actions = {
         // scout to its groups; a per-scout ceiling caps the effective
         // max-buy for its targets. Defaults = current behavior.
         if (!cfg0.isActive) continue;
-        if (cfg0.focusGroups.length > 0 && !cfg0.focusGroups.includes(targetGroupFor(w.name as string, null, w.kind as string))) continue;
+        if (cfg0.focusGroups.length > 0 && !cfg0.focusGroups.includes(targetGroupFor(w.name as string, null, w.kind as string))) { noteFiltered(sid0, "focus"); continue; }
+        const wGradeLabel = w.kind === "vending" ? "Raw / sheet" : (((w.gradeLabel as string) || "As listed"));
+        const wMarket = watchMarketOf(w.priceContext as string);
+        const failW = scoutFilterFailure(cfg0, { text: `${w.name} ${(w.priceContext as string) ?? ""}`, gradeLabel: wGradeLabel, marketUsd: wMarket, priceUsd: wMarket, watchId: w.id as number }, filterCtx);
+        if (failW) { noteFiltered(sid0, failW); continue; }
         subjects.push({
           subjectKey: `watch-${w.id}`,
           displayName: w.name as string,
           queryName: queryNameForWatch(w.name as string),
-          gradeLabel: w.kind === "wc" ? "Raw (grading candidate)" : w.kind === "vending" ? "Raw / sheet" : (((w.gradeLabel as string) || "As listed")),
-          marketUsd: watchMarketOf(w.priceContext as string),
+          gradeLabel: wGradeLabel,
+          marketUsd: wMarket,
           maxBuy: (() => { const im = parseMaxBuy(w.priceContext as string) ?? ((w.maxBuyUsd as number | null) ?? null); return cfg0.ceilingUsd != null ? (im != null ? Math.min(im, cfg0.ceilingUsd) : cfg0.ceilingUsd) : im; })(),
           scoutId: (w.scoutId as string) ?? scoutForWatch(w.name as string),
         });
@@ -3313,7 +4431,10 @@ export const Actions = {
         const market = effectiveOf(c);
         if (market == null) continue;
         const isJp = ((c.name as string) + " " + (c.setName as string)).toLowerCase().includes("japanese");
-        if (!cfgOf(isJp ? "eevee" : "gengar").isActive) continue;
+        const sidC = isJp ? "eevee" : "gengar";
+        if (!cfgOf(sidC).isActive) continue;
+        const failC = scoutFilterFailure(cfgOf(sidC), { text: `${c.name} ${c.setName}`, year: c.year as number, gradeLabel: `${c.grader} ${c.grade}`, marketUsd: market, priceUsd: market, cert: c.cert as string }, filterCtx);
+        if (failC) { noteFiltered(sidC, failC); continue; }
         subjects.push({
           subjectKey: `owned-${c.cert}`,
           displayName: `${c.name} — ${c.setName} #${c.number}`,
@@ -3321,10 +4442,10 @@ export const Actions = {
           gradeLabel: `${c.grader} ${c.grade}`,
           marketUsd: market,
           maxBuy: null,
-          scoutId: isJp ? "eevee" : "gengar",
+          scoutId: sidC,
         });
       }
-      // Priority: WC + vending hunts first, then other watchlist, then owned
+      // Priority: vending hunts first, then other watchlist, then owned
       // by value — then rotate a slice of 10 so consecutive 2-hourly sweeps
       // cycle through the whole board instead of re-checking the same six.
       const ordered = [...subjects].sort((a, b) => {
@@ -3340,16 +4461,7 @@ export const Actions = {
 
       // ——— Inline hunt: one live web search per subject in the slice ———
       type ScoutAgg = { candidates: number; finds: number; t1: number; t2: number; listingsSaved: number; filedStale: number; targets: string[] };
-      const scoutConfigLines = ["gengar", "pikachu", "eevee", "snorlax", "rocket"].map(id => {
-        const c = cfgOf(id);
-        const bits: string[] = [];
-        if (!c.isActive) bits.push("INACTIVE \u2014 do not hunt its targets");
-        if (c.focusGroups.length) bits.push("focus groups: " + c.focusGroups.join(", "));
-        if (c.ceilingUsd != null) bits.push("ceiling $" + c.ceilingUsd + " (subject max-buys already capped)");
-        if (c.tier1DiscountPct != null) bits.push("Tier 1 threshold " + c.tier1DiscountPct + "% under comp");
-        if (c.marketplaces) bits.push("marketplaces: " + c.marketplaces);
-        return bits.length ? "SCOUT SETUP \u2014 " + id + ": " + bits.join("; ") + "." : "";
-      }).filter(Boolean).join("\n");
+      const scoutConfigLines = scoutConfigBriefLines(cfgMap);
       const agg = new Map<string, ScoutAgg>();
       const aggFor = (id: string): ScoutAgg => { let a = agg.get(id); if (!a) { a = { candidates: 0, finds: 0, t1: 0, t2: 0, listingsSaved: 0, filedStale: 0, targets: [] }; agg.set(id, a); } return a; };
       let huntError: string | null = null;
@@ -3546,7 +4658,7 @@ export const Actions = {
           ? huntError
           : a
             ? `Inline hunt checked ${a.candidates} live-listing search results for ${a.targets.length} target${a.targets.length === 1 ? "" : "s"} (${a.targets.slice(0, 3).join("; ")}${a.targets.length > 3 ? "; …" : ""}). Captured ${a.listingsSaved} listing${a.listingsSaved === 1 ? "" : "s"} to the Market Terminal — every priced listing for the target at any % of market (deals flagged, not filtered); ${a.finds} under-market find${a.finds === 1 ? "" : "s"} posted as live deals (Tier 1: ${a.t1}, Tier 2: ${a.t2})${a.filedStale > 0 ? `; ${a.filedStale} under-market listing${a.filedStale === 1 ? "" : "s"} filed as Stale — unverified in the Ledger (page check blocked — NOT posted as live deals and NOT counted in finds)` : ""}.${huntError ? " " + huntError : ""} A background deep hunt also runs for full listing pages.`
-            : `No targets in this sweep's rotation slice — this scout's targets are checked on other sweeps in the rotation (10 targets per sweep, cycling every ~2 hours).${huntError ? " " + huntError : ""}`) + " " + reverifyNote;
+            : `No targets in this sweep's rotation slice — this scout's targets are checked on other sweeps in the rotation (10 targets per sweep, cycling every ~2 hours).${huntError ? " " + huntError : ""}`) + (() => { const fm = filteredCounts.get(s.scoutId as string); if (!fm || fm.size === 0) return ""; const parts = [...fm.entries()].map(([dim, n]) => `${n} by ${dim}`); const total = [...fm.values()].reduce((s2, n) => s2 + n, 0); return ` Setup filters skipped ${total} target${total === 1 ? "" : "s"} (${parts.join(", ")}) — the scout's saved targeting dimensions at work.`; })() + " " + reverifyNote;
         await db.insert(schema.scoutSweeps).values({ scoutId: s.scoutId, sweptAt, sourcesChecked: SCOUT_SOURCES[s.scoutId as string] ?? s.territory, candidatesSeen: a?.candidates ?? 0, findsCount: a?.finds ?? 0, tier1Count: a?.t1 ?? 0, tier2Count: a?.t2 ?? 0, note });
         await db.update(schema.scoutStatus).set({ lastSweepAt: sweptAt, lastSweepCandidates: a?.candidates ?? 0, lastSweepFinds: a?.finds ?? 0, lastChecked: today }).where(eq(schema.scoutStatus.id, s.id));
       }
@@ -3555,7 +4667,7 @@ export const Actions = {
       let dispatchNote = "";
       try {
         const res = await ctx.agent.spawnTask(
-          "Run a DEEP scout hunt for this Pokemon dashboard (a quick inline sweep just ran; your job is the thorough pass that opens actual listing pages). SPEED IS THE POINT: hunt NEWLY LISTED Buy-It-Now / fixed-price listings FIRST on each source. Territories: Gengar = eBay graded slabs + Fanatics Collect + Mercari US; Pikachu = TCGplayer + eBay raw + Mercari US; Eevee = Yahoo Japan + Mercari JP + eBay JP sellers; Snorlax = sealed (MSRP only for 30th Anniversary). Cover watchlist items AND owned collection cards: first call getPortfolio and read its terminal data for subjectKeys (owned-<cert>, watch-<id>) and market values. For each live listing of an exact card/grade you open, call saveMarketListing with the verbatim listing URL, asking price, market value, marketplace, seller, and ships-from when shown — at ANY asking price, at/under/over market alike: the Market Terminal is a census of every priced listing for tracked cards, priced as % of market with deals flagged at <=80%, NOT a deals-only feed, so never skip a listing just because it is not under market. NEVER construct or guess a listing URL. Tier 1 = >=15% under a verified comp WITH a live link — also save via saveScoutFind. Tier 2 = 8-15% under comp, OR under a watchlist max-buy, WITH a live link — also save via saveScoutFind with underMaxBuy when applicable. Comps follow the SOURCE HIERARCHY (Oct 14, 2026): (1) eBay SOLD search is PRIMARY — the working browser carries the owner's signed-in session, so completed/sold search (LH_Sold=1&LH_Complete=1) renders per-sale prices + dates; match the EXACT printing + grade (wrong-printing results are NOT comps); a CLEAN displayed price means it sold at that price (bookable); a STRUCK-THROUGH / 'Best offer accepted' price means the true price is HIDDEN — flagged context only, never a clean comp at the displayed figure. (2) Fanatics Collect is co-primary for auctions / high-end. (3) Major auction houses (Heritage, Goldin, PWCC). (4) Aggregators (PriceCharting and kin) are CROSS-CHECK / CONTEXT ONLY — never the filed source when an eBay sold record exists, and never named in a verified filing. COLLEKTR SCRAP (Oct 14, 2026 — owner order): Collectr is PROHIBITED as a source for eBay ended/sold listings in any capacity — never use it, cite it, or relay its data for ended/sold listings; direct eBay sold search is the ONLY eBay ended source. Collectr and CardCodex may appear only as live-listing ask context, never as sold data, and liveness/ended determinations come from the listing pages themselves, never from Collectr. SESSION-EXPIRY FALLBACK: if the eBay session is signed out, walled, or sold prices are not rendering, SAY SO LOUDLY in your sweep note (start the note with 'EBAY SESSION FALLBACK:') and label the fallback evidence as fallback — never silently degrade to aggregator-only evidence. Japanese sold for Japanese cards; pokeprices.io is caution-only, never a sole comp; asks are never comps. No kept or locked values exist (the owner-kept lock system was removed Oct 14, 2026) — every card's market value is its verified-comp value from getPortfolio. Cards unlocked from former kept values are priced off their own printing's latest verified comp, never a different printing. PASSED RULE: never re-save anything the owner passed. CLOSED / ENDED RULE: listings the owner marked Closed / Ended from the dashboard are owner-reported ended — the server refuses their URLs permanently (in either store, under any URL variant), exactly like the Oct 9 / Oct 10 owner reports below. PICCLICK RULE (mandatory): PicClick is NOT SERVED — its links are broken (removed Oct 9, 2026). NEVER save a listing or find whose URL is on any picclick domain (picclick.com, picclick.co.uk, picclick.* any TLD), and never cite PicClick as a source; if a search result is a PicClick mirror of an eBay listing, open and save the direct eBay listing instead, or skip it. ROCKET RULE: 'rocket' is a server-side red-team persona — never save finds, listings or sweep results under scoutId 'rocket'. LIVENESS RULE (mandatory, split by surface): for the Market Terminal, save every priced listing you open for a tracked card/grade — never a listing you know is sold/ended/out-of-stock. The server re-checks every saved URL's page; positive ended evidence files it Gone/Expired immediately, and a page the checker cannot verify (bot-blocked) still posts to the Terminal labelled never-positively-verified — Terminal census rows are never demoted or retired on inconclusive checks alone. For PINNED DEALS via saveScoutFind the strict bar stays: only save a find you personally opened and confirmed CURRENTLY LIVE and for sale, never a search-result snippet alone — deal findings accumulate misses toward Stale/Gone on every 2-hourly re-verification. END-TIME RULE: when a listing page shows an auction/listing end date or time, pass it as endsAt (ISO datetime) on saveMarketListing / saveScoutFind — a lot whose end time passes is expired automatically. OWNER-REPORTED ENDED RULE (mandatory): listings the owner has reported ended are filed Gone/Expired in the data and the server refuses their URLs — NEVER re-save, re-pin or resurrect those listings. OWNER BLANKET RULE (mandatory): if the owner reports that all scout listings on file have ended, every finding/listing stored before that report is filed Gone/Expired with an owner-reported reason and is terminal the same way; NEVER re-save, re-pin or resurrect any of them. Only a listing genuinely first found after such a report may be posted to the Terminal, and only one with fresh positive live proof may be PINNED as a deal. Finish by calling saveSweepResults once per scout with your ADDITIONAL deep-hunt counts (candidatesSeen = listing pages you actually examined, findsCount, tier1Count, tier2Count, sourcesChecked, one-line note). COUNTING RULE (Oct 13, 2026): a find counts ONLY when it actually posts — pass postedDealIds with the deal ids saveScoutFind returned for the finds that posted as live deals. saveScoutFind returning pinned=false for a Tier-1-priced find means it was filed as Stale — unverified (NOT posted as a deal); a refused or Gone filing posts nothing either. The server verifies postedDealIds against the Ledger and discards any reported find with no matching posted row, so report finds from your save results, never from your search notes. Report 0 honestly when you find nothing — never invent a deal, price, seller, ships-from, or sales volume. SCOUT SETUP (owner configuration — honor it): " + (scoutConfigLines || "all scouts on defaults (active, all focus groups, no ceilings)") + " An INACTIVE scout's targets must not be hunted at all.",
+          "Run a DEEP scout hunt for the owner's Pokemon dashboard (a quick inline sweep just ran; your job is the thorough pass that opens actual listing pages). SPEED IS THE POINT: hunt NEWLY LISTED Buy-It-Now / fixed-price listings FIRST on each source. Territories: Gengar = eBay graded slabs + Fanatics Collect + Mercari US; Pikachu = TCGplayer + eBay raw + Mercari US; Eevee = Yahoo Japan + Mercari JP + eBay JP sellers; Snorlax = sealed (MSRP only for 30th Anniversary). Cover watchlist items AND owned collection cards: first call getPortfolio and read its terminal data for subjectKeys (owned-<cert>, watch-<id>) and market values. For each live listing of an exact card/grade you open, call saveMarketListing with the verbatim listing URL, asking price, market value, marketplace, seller, and ships-from when shown — at ANY asking price, at/under/over market alike: the Market Terminal is a census of every priced listing for tracked cards, priced as % of market with deals flagged at <=80%, NOT a deals-only feed, so never skip a listing just because it is not under market. NEVER construct or guess a listing URL. Tier 1 = >=15% under a verified comp WITH a live link — also save via saveScoutFind. Tier 2 = 8-15% under comp, OR under a watchlist max-buy, WITH a live link — also save via saveScoutFind with underMaxBuy when applicable. Comps follow the SOURCE HIERARCHY (Oct 14, 2026): (1) eBay SOLD search is PRIMARY — the working browser carries the owner's signed-in session, so completed/sold search (LH_Sold=1&LH_Complete=1) renders per-sale prices + dates; match the EXACT printing + grade (wrong-printing results are NOT comps); a CLEAN displayed price means it sold at that price (bookable); a STRUCK-THROUGH / 'Best offer accepted' price means the true price is HIDDEN — flagged context only, never a clean comp at the displayed figure. (2) Fanatics Collect is co-primary for auctions / high-end. (3) Major auction houses (Heritage, Goldin, PWCC). (4) Aggregators (PriceCharting and kin) are CROSS-CHECK / CONTEXT ONLY — never the filed source when an eBay sold record exists, and never named in a verified filing. CARD LADDER DISCOVERY (Oct 20, 2026): also consult Card Ladder (cert or card+grade search) as a discovery step — it shows eBay + Fanatics Collect sales in ONE list and carries ACCEPTED best-offer amounts from licensed eBay sales data that eBay's public sold UI hides; any candidate it surfaces must be verified at the venue (eBay sold / Fanatics Collect) before it counts as a comp, and an accepted best-offer amount it reports may be filed only as labeled aggregator evidence (verified=false, source naming Card Ladder; state both aggregator sources in the description when two agree, e.g. Card Ladder + PSA sales feed) when the venue check cannot surface the sale. Card Ladder's free view shows only the 5 most recent sales; its estimates/population are Pro-gated and are never prices or comps. TWO-SOURCE CORROBORATION RULE (Oct 21, 2026 — mandatory, generalized from the PSA-feed rule; the cautionary case is the Oct 20, 2026 full sweep, log 107, whose 'page-verified' prices failed corroboration on SEVEN cards — the three retracted Mewtwo Black Star Promo prints, the $305 Birds print, the $378/$355 Crobat prints, and the unsupported Charmander / Mega Charizard X / Eevee Old Maid figures): EVERY sale files as verified ONLY when TWO of {eBay sold page, PSA sales feed / cert sales table, Card Ladder cert page} agree on its price, date and type, with the verbatim listing URL recorded on the filing (venue source label on the filing, the agreeing sources cited in its provenance, the full two-source provenance filed as a context record on the cert). A price seen in only one place — a search snippet, a single aggregator, or one run's own reading of a page — files as context (verified=false), NEVER as a comp, and never sets a checked price. This covers PSA-feed sales exactly as it covers every other filing: a sale sourced from PSA's cert sales history / sales feed is corroborated against Card Ladder's cert page BEFORE any 'uncorroborated' flag is applied, and a PSA-feed sale may NOT be excluded solely because direct eBay re-verification is unavailable — eBay error walls are a known recurring condition. COLLEKTR SCRAP (Oct 14, 2026 — owner order): Collectr is PROHIBITED as a source for eBay ended/sold listings in any capacity — never use it, cite it, or relay its data for ended/sold listings; direct eBay sold search is the ONLY eBay ended source. Collectr and CardCodex may appear only as live-listing ask context, never as sold data, and liveness/ended determinations come from the listing pages themselves, never from Collectr. SESSION-EXPIRY FALLBACK: if the eBay session is signed out, walled, or sold prices are not rendering, SAY SO LOUDLY in your sweep note (start the note with 'EBAY SESSION FALLBACK:') and label the fallback evidence as fallback — never silently degrade to aggregator-only evidence. Japanese sold for Japanese cards; pokeprices.io is caution-only, never a sole comp; asks are never comps. No kept or locked values exist (the owner-kept lock system was removed Oct 14, 2026) — every card's market value is its verified-comp value from getPortfolio. PASSED RULE: never re-save anything the owner passed. WC EXCLUSION (Oct 21, 2026 — owner correction): World Championship deck reprints (champion signature / WC back) are NOT a target in any form — never save, pin, price or suggest one; the owner's silver-border interest is EX era (2003-2007) SET cards only (ex, Gold Stars, holos, stamped reverses from the EX sets). CLOSED / ENDED RULE: listings the owner marked Closed / Ended from the dashboard are owner-reported ended — the server refuses their URLs permanently (in either store, under any URL variant), exactly like the Oct 9 / Oct 10 owner reports below. PICCLICK RULE (mandatory): PicClick is NOT SERVED — its links are broken (removed Oct 9, 2026). NEVER save a listing or find whose URL is on any picclick domain (picclick.com, picclick.co.uk, picclick.* any TLD), and never cite PicClick as a source; if a search result is a PicClick mirror of an eBay listing, open and save the direct eBay listing instead, or skip it. ROCKET RULE: 'rocket' is a server-side red-team persona — never save finds, listings or sweep results under scoutId 'rocket'. LIVENESS RULE (mandatory, split by surface): for the Market Terminal, save every priced listing you open for a tracked card/grade — never a listing you know is sold/ended/out-of-stock. The server re-checks every saved URL's page; positive ended evidence files it Gone/Expired immediately, and a page the checker cannot verify (bot-blocked) still posts to the Terminal labelled never-positively-verified — Terminal census rows are never demoted or retired on inconclusive checks alone. For PINNED DEALS via saveScoutFind the strict bar stays: only save a find you personally opened and confirmed CURRENTLY LIVE and for sale, never a search-result snippet alone — deal findings accumulate misses toward Stale/Gone on every 2-hourly re-verification. END-TIME RULE: when a listing page shows an auction/listing end date or time, pass it as endsAt (ISO datetime) on saveMarketListing / saveScoutFind — a lot whose end time passes is expired automatically. OWNER-REPORTED ENDED RULE (mandatory): listings the owner has reported ended are filed Gone/Expired in the data and the server refuses their URLs — NEVER re-save, re-pin or resurrect those listings. the owner reported on Oct 9, 2026 that these three eBay listings have ENDED — Mew ex — Japanese 151 — Japanese SV2a — Pokemon Card 151 #205, PSA 10, asking $717.45; Southern Islands — Mid Grades (PSA 8 / 9), Not the PSA 10 Prints, PSA 9, asking $1,175; Lugia-Holo — Japanese — Neo #249, PSA 9, asking $1,021.77. They are filed Gone/Expired in the data and the server refuses their URLs — NEVER re-save, re-pin or resurrect those listings. OCT 10 BLANKET RULE (mandatory): the owner reported on the morning of Oct 10, 2026 that ALL scout listings on file had ended — every finding/listing stored before that report is filed Gone/Expired with an owner-reported reason and is terminal the same way; NEVER re-save, re-pin or resurrect any of them. Only a listing genuinely first found after that report may be posted to the Terminal, and only one with fresh positive live proof may be PINNED as a deal. Finish by calling saveSweepResults once per scout with your ADDITIONAL deep-hunt counts (candidatesSeen = listing pages you actually examined, findsCount, tier1Count, tier2Count, sourcesChecked, one-line note). COUNTING RULE (Oct 13, 2026): a find counts ONLY when it actually posts — pass postedDealIds with the deal ids saveScoutFind returned for the finds that posted as live deals. saveScoutFind returning pinned=false for a Tier-1-priced find means it was filed as Stale — unverified (NOT posted as a deal); a refused or Gone filing posts nothing either. The server verifies postedDealIds against the Ledger and discards any reported find with no matching posted row, so report finds from your save results, never from your search notes. Report 0 honestly when you find nothing — never invent a deal, price, seller, ships-from, or sales volume. SCOUT SETUP (owner configuration — honor it): " + (scoutConfigLines || "all scouts on defaults (active, all focus groups, no ceilings)") + " An INACTIVE scout's targets must not be hunted at all.",
           { expectsAction: "saveSweepResults", dedupeKey: `scout-deep-hunt-${bucket}` },
         );
         dispatchNote = res.ok ? ` Background deep hunt dispatched (task ${res.taskId.slice(0, 8)}…) — its counts merge into this sweep when it reports via saveSweepResults.` : ` Background deep hunt FAILED to dispatch: ${res.error} — the inline hunt above is the complete result for this sweep.`;
@@ -3653,6 +4765,9 @@ export const Actions = {
       // PICCLICK EXCLUSION (Oct 9, 2026): discarded at capture — never
       // stored in the Market Terminal, never a deal.
       if (isPicClickUrl(args.listingUrl) || args.marketplace.toLowerCase().includes("picclick")) return { ok: true as const, id: 0, isDeal: false };
+      // WC EXCLUSION (Oct 21, 2026 — owner correction): World
+      // Championship deck reprints are never stored in the Terminal.
+      if (isWcDeckText(args.subjectName)) return { ok: true as const, id: 0, isDeal: false };
       const db = ctx.db<typeof schema>();
       await ensurePicClickPurge(ctx);
       await ensureOwnerReportedEnded(ctx);
@@ -3798,18 +4913,11 @@ export const Actions = {
       // upsert supersedes that row for today). One snapshot per day.
       if (updated > 0) {
         try {
-          const today = new Date().toISOString().slice(0, 10);
           const fresh = await db.select().from(schema.cards);
           const pricedVals = (fresh as any[]).filter(r => r.status === "active").map(r => effectiveOf(r)).filter((v: number | null) => v != null) as number[];
           const total = Math.round(pricedVals.reduce((s, v) => s + v, 0) * 100) / 100;
           if (total > 0) {
-            const snaps = await db.select().from(schema.portfolioSnapshots);
-            const todaySnap = (snaps as any[]).find(s => s.snapshotDate === today);
-            if (todaySnap) {
-              await db.update(schema.portfolioSnapshots).set({ totalUsd: total, pricedCount: pricedVals.length, note: "Comp-based revaluation — official values updated from live checked comps on refresh." }).where(eq(schema.portfolioSnapshots.id, todaySnap.id));
-            } else {
-              await db.insert(schema.portfolioSnapshots).values({ snapshotDate: today, totalUsd: total, pricedCount: pricedVals.length, note: "Comp-based revaluation — official values updated from live checked comps on refresh." });
-            }
+            await upsertTodaySnapshot(ctx, "Comp-based revaluation — official values updated from live checked comps on refresh; combined total = graded official + raw est. raw NM.");
           }
         } catch { /* snapshot upsert is best-effort alongside the findings write */ }
       }
@@ -3819,10 +4927,125 @@ export const Actions = {
     },
   }),
 
-  // Demo export: the private deployment's stray-fixture cleanup keys on
-  // one specific real cert; that cert is not part of this export, so the
-  // matcher below names a fixture cert that cannot occur in demo data
-  // and the cleanup is an inert no-op here.
+  /* Raw findings (Oct 20, 2026; source policy Oct 21, 2026): the
+     raw half of the refresh. Each update re-prices ONE raw row —
+     estValueUsd moves (lineValueUsd derives × quantity on read),
+     valuedAsOf stamps today, the source label is stored, and a
+     dated raw price-history point is written. RAW SOURCE POLICY
+     (Oct 21, 2026 — owner law): only two source labels are
+     accepted — "PriceCharting raw" (PriceCharting ungraded price
+     for the exact printing; the deterministic primary) and
+     "TCGplayer market" (TCGplayer Near Mint market, only when
+     PriceCharting lacks the exact printing). Any update carrying
+     another label (eBay sold, Card Ladder, an ask, a graded
+     source) is REJECTED and counted — it never moves a raw value.
+     Sales entries are likewise filed only when their source names
+     PriceCharting or TCGplayer. The row's rubric advisor call
+     recomputes from the new price automatically on read
+     (rawAdvisor). Rows the research could not price are reported
+     in noMarketIds and keep their last value + valued date
+     untouched. Today's snapshot is revalued with the combined
+     components, and the refresh log reports raw coverage
+     (re-priced / unchanged / no-source / rejected). This action
+     NEVER writes the graded cards table. */
+  saveRawFindings: defineAction({
+    request: z.object({
+      summary: z.string(),
+      updates: z.array(z.object({
+        rawCardId: z.number(), priceUsd: z.number().positive(), source: z.string(),
+        sales: z.array(z.object({ saleDate: z.string(), price: z.number().positive(), source: z.string(), description: z.string().default(""), verified: z.boolean().default(true) })).default([]),
+      })).default([]),
+      noMarketIds: z.array(z.number()).default([]),
+    }),
+    response: z.object({ ok: z.literal(true), repriced: z.number(), unchanged: z.number(), noMarket: z.number(), rejected: z.number(), salesFiled: z.number(), rawTotalUsd: z.number(), combinedTotalUsd: z.number() }),
+    async handler(ctx, args): Promise<{ ok: true; repriced: number; unchanged: number; noMarket: number; rejected: number; salesFiled: number; rawTotalUsd: number; combinedTotalUsd: number }> {
+      const db = ctx.db<typeof schema>();
+      const today = new Date().toISOString().slice(0, 10);
+      const rows = await db.select().from(schema.rawCards);
+      const byId = new Map((rows as any[]).map((r: any) => [r.id as number, r]));
+      const existingPoints = await db.select().from(schema.rawPricePoints);
+      const pointKeys = new Set((existingPoints as any[]).map((p: any) => `${p.rawCardId}|${p.recordedOn}|${p.priceUsd}`));
+      const existingSales = await db.select().from(schema.rawSalesEvidence);
+      const saleKeys = new Set((existingSales as any[]).map((s: any) => `${s.rawCardId}|${s.saleDate}|${s.price}|${evidenceSourceFamily(s.source as string)}`));
+      const isRawPolicySource = (s: string) => s.trim() === "PriceCharting raw" || s.trim() === "TCGplayer market";
+      let repriced = 0; let unchanged = 0; let salesFiled = 0; let rejected = 0;
+      for (const u of args.updates) {
+        const row: any = byId.get(u.rawCardId);
+        if (!row || !rawIsCounted(row)) continue;
+        if (!isRawPolicySource(u.source)) { rejected++; continue; }
+        const price = Math.round(u.priceUsd * 100) / 100;
+        if (price === (row.estValueUsd as number)) unchanged++;
+        else {
+          await db.update(schema.rawCards).set({ estValueUsd: price, valuedAsOf: today, source: u.source }).where(eq(schema.rawCards.id, row.id));
+          repriced++;
+        }
+        if (price === (row.estValueUsd as number)) {
+          // Same price re-confirmed: still stamp the check date + source.
+          await db.update(schema.rawCards).set({ valuedAsOf: today, source: u.source }).where(eq(schema.rawCards.id, row.id));
+        }
+        const pk = `${row.id}|${today}|${price}`;
+        if (!pointKeys.has(pk)) {
+          pointKeys.add(pk);
+          await db.insert(schema.rawPricePoints).values({ rawCardId: row.id, priceUsd: price, source: u.source, recordedOn: today });
+        }
+        for (const s of u.sales) {
+          // Oct 21, 2026 policy: raw evidence may only carry a
+          // PriceCharting / TCGplayer label — anything else (eBay
+          // sold above all) never enters the raw forecast basis.
+          if (!/pricecharting|tcgplayer/i.test(s.source)) continue;
+          const sk = `${row.id}|${s.saleDate}|${s.price}|${evidenceSourceFamily(s.source)}`;
+          if (saleKeys.has(sk)) continue;
+          saleKeys.add(sk);
+          await db.insert(schema.rawSalesEvidence).values({ rawCardId: row.id, saleDate: s.saleDate, price: s.price, source: s.source, description: s.description, verified: s.verified ? 1 : 0 });
+          salesFiled++;
+        }
+      }
+      const noMarket = args.noMarketIds.filter(id => { const r: any = byId.get(id); return r && rawIsCounted(r); }).length;
+      try { await upsertTodaySnapshot(ctx, "Combined revaluation — raw re-priced on refresh; graded official + raw est. raw NM + combined updated."); } catch { /* best-effort */ }
+      const comp = await snapshotComponents(db);
+      await db.insert(schema.refreshLogs).values({ summary: `Raw refresh findings (PriceCharting / TCGplayer only — Oct 21, 2026 policy): ${args.summary} Raw coverage — ${repriced} row(s) re-priced, ${unchanged} re-confirmed unchanged, ${noMarket} with no exact PriceCharting/TCGplayer source (kept at last value, valued date unchanged), ${rejected} update(s) REJECTED for a non-policy source label, ${salesFiled} raw evidence row(s) filed. Raw estimated total now $${comp.rawEst.toLocaleString("en-US")} (est. raw NM); combined collection total $${comp.combined.toLocaleString("en-US")} = graded official $${comp.graded.toLocaleString("en-US")} + raw est. Graded card values are never written by this action.`, cardsChecked: args.updates.length + noMarket });
+      ctx.invalidateQueries();
+      return { ok: true as const, repriced, unchanged, noMarket, rejected, salesFiled, rawTotalUsd: comp.rawEst, combinedTotalUsd: comp.combined };
+    },
+  }),
+
+  /* One-time FULL raw re-price (Oct 21, 2026 — owner order): every
+     counted raw row re-priced under the PriceCharting / TCGplayer
+     policy in ONE dispatched research run, filed via
+     saveRawFindings. RAW-ONLY by construction: this action reads
+     the graded official (for the before/after guard) and writes
+     only the dispatch log — it never writes the graded cards
+     table, and saveRawFindings never does either. The log records
+     the graded official at dispatch so any later graded movement
+     is attributable to a graded filing, not to this run. */
+  runFullRawReprice: defineAction({
+    request: z.object({}),
+    response: z.object({ ok: z.literal(true), dispatched: z.boolean(), rawRows: z.number(), rawTotalBefore: z.number(), gradedOfficialBefore: z.number(), summary: z.string() }),
+    async handler(ctx): Promise<{ ok: true; dispatched: boolean; rawRows: number; rawTotalBefore: number; gradedOfficialBefore: number; summary: string }> {
+      await ensureRawCards(ctx);
+      await ensureRawPriceBaseline(ctx);
+      const db = ctx.db<typeof schema>();
+      const today = new Date().toISOString().slice(0, 10);
+      const comp = await snapshotComponents(db);
+      const rawRows = await db.select().from(schema.rawCards);
+      const { slice, totalCounted } = rawRefreshSlice(rawRows as any[], true, today);
+      const sliceList = slice.map((r: any) => `#${r.id} ${r.name} — ${r.printing} (Binder ${r.binder}, ${r.language}, qty ${r.quantity}, current est $${(r.estValueUsd as number).toFixed(2)}/copy, valued ${r.valuedAsOf}${r.variantFlag === 1 ? ", VARIANT UNRESOLVED — priced as the cheaper variant; keep it priced as the cheaper variant and keep the flag" : ""})`).join("; ");
+      const brief = `ONE-TIME FULL RAW RE-PRICE (Oct 21, 2026 — owner order). Re-price EVERY raw binder row listed below and file through saveRawFindings (batch your updates across as many saveRawFindings calls as you need; every counted row must end up either in an update or in noMarketIds). Your summary on the final call must state, by count: rows re-priced from PriceCharting, rows re-priced from TCGplayer, rows re-confirmed at an identical value, and rows with no exact source — plus the biggest movers (name, old → new, source).` + rawPricingBrief(sliceList, slice.length, totalCounted);
+      let dispatched = false; let note = "";
+      try {
+        const res = await ctx.agent.spawnTask(brief, { expectsAction: "saveRawFindings", dedupeKey: `full-raw-reprice-${today}` });
+        dispatched = !!res.ok;
+        note = res.ok ? ` Research task dispatched (task ${res.taskId.slice(0, 8)}…) — findings land via saveRawFindings when it completes.` : ` Research dispatch FAILED: ${res.error} — no raw prices were changed by this run.`;
+      } catch (e) {
+        note = ` Research dispatch FAILED: ${e instanceof Error ? e.message.slice(0, 140) : "unknown error"} — no raw prices were changed by this run.`;
+      }
+      const summary = `Full raw re-price dispatched (Oct 21, 2026 — owner order; PriceCharting / TCGplayer ONLY): all ${totalCounted} counted raw rows in scope. Raw estimated total before: $${comp.rawEst.toLocaleString("en-US")}; graded official before: $${comp.graded.toLocaleString("en-US")} (guard figure — this run writes raw tables only and must not move it).${note}`;
+      await db.insert(schema.refreshLogs).values({ summary, cardsChecked: totalCounted });
+      ctx.invalidateQueries();
+      return { ok: true as const, dispatched, rawRows: totalCounted, rawTotalBefore: comp.rawEst, gradedOfficialBefore: comp.graded, summary };
+    },
+  }),
+
   removeStrayForecastFixture: defineAction({
     request: z.object({}),
     response: strayForecastCleanupResponse,
@@ -3851,7 +5074,7 @@ export const Actions = {
     },
   }),
 
-  inspectSalesEvidence: defineAction({
+    inspectSalesEvidence: defineAction({
     request: z.object({ certs: z.array(z.string()).optional(), ids: z.array(z.number()).optional(), simulateBacktest: z.boolean().optional() }),
     response: inspectSalesEvidenceResponse,
     async handler(ctx, args): Promise<z.infer<typeof inspectSalesEvidenceResponse>> {
@@ -4056,7 +5279,7 @@ export const Actions = {
     },
   }),
 
-  /* ——— Kept-value evidence exclusion (Remedies pass 1, Oct 13, 2026
+    /* ——— Kept-value evidence exclusion (Remedies pass 1, Oct 13, 2026
      — item 1b) ———
      Some sales_evidence rows record the owner's OWNER-KEPT values, not
      market sales: every daily refresh re-files the kept figure as
@@ -4082,7 +5305,7 @@ export const Actions = {
      only as historical-record classification: rows filed while the
      locks existed stay non-comps forever; nothing new can match
      its signature because refreshes no longer file kept values. */
-  excludeKeptValueEvidence: defineAction({
+excludeKeptValueEvidence: defineAction({
     request: z.object({ ids: z.array(z.number()).min(1).max(40) }),
     response: excludeKeptValueResponse,
     async handler(ctx, args): Promise<z.infer<typeof excludeKeptValueResponse>> {

@@ -82,6 +82,36 @@ export const scoutConfigs = sqliteTable("scout_configs", {
   ceilingUsd: real("ceiling_usd"),
   tier1DiscountPct: real("tier1_discount_pct"),
   marketplaces: text("marketplaces").notNull().default(""),
+  /* Targeting expansion (Oct 15, 2026): grouped dimensions beyond the
+     theme focus list. Comma-joined key lists; empty = unrestricted
+     (same convention as focusGroups). gradeBand is single-select.
+     floorUsd joins ceilingUsd as the price band. Signal toggles:
+     momentumOnly / forecastUpsideOnly (0/1), popCeiling (max pop),
+     liquidMinSales (min verified sales / 30d), dealShapes
+     (comma-joined: auction,bin,best_offer). Defaults reproduce the
+     pre-expansion behavior exactly. */
+  eras: text("eras").notNull().default(""),
+  cardTypes: text("card_types").notNull().default(""),
+  graders: text("graders").notNull().default(""),
+  gradeBand: text("grade_band").notNull().default("any"),
+  floorUsd: real("floor_usd"),
+  popCeiling: integer("pop_ceiling"),
+  momentumOnly: integer("momentum_only").notNull().default(0),
+  forecastUpsideOnly: integer("forecast_upside_only").notNull().default(0),
+  liquidMinSales: integer("liquid_min_sales"),
+  dealShapes: text("deal_shapes").notNull().default(""),
+});
+
+/* Dismissed hunt suggestions (Oct 15, 2026): the owner's standing
+   PASS rule applied to Suggested hunts — a dismissed signature is
+   never re-suggested in that form again. A materially changed basis
+   (new window / new numbers) derives a NEW signature and may return,
+   visibly dated. Suggestions themselves are computed on read from
+   the verified tape; only dismissals persist. */
+export const scoutDismissedSuggestions = sqliteTable("scout_dismissed_suggestions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  signature: text("signature").notNull().unique(),
+  dismissedAt: text("dismissed_at").notNull().default(""),
 });
 
 /* Dated reference-price points per watchlist item (Oct 14, 2026): the
@@ -102,6 +132,15 @@ export const portfolioSnapshots = sqliteTable("portfolio_snapshots", {
   totalUsd: real("total_usd").notNull(),
   pricedCount: integer("priced_count").notNull().default(0),
   note: text("note").notNull().default(""),
+  /* Combined-total components (Oct 20, 2026 — owner direction: raw
+     joins the graded side in the TOTAL COLLECTION VALUE). totalUsd
+     stays the GRADED official, exactly as always. gradedUsd mirrors
+     it, rawEstUsd is the live raw estimated total (est. raw NM), and
+     combinedUsd = graded + raw. NULL on every row before Oct 20,
+     2026 — the combined line starts today and is NEVER backfilled. */
+  gradedUsd: real("graded_usd"),
+  rawEstUsd: real("raw_est_usd"),
+  combinedUsd: real("combined_usd"),
 });
 
 export const scoutStatus = sqliteTable("scout_status", {
@@ -338,6 +377,110 @@ export const cardForecasts = sqliteTable("card_forecasts", {
      miss) and never blocks re-issuance. The SQL column carries no
      CHECK constraint (see migration 0015), so this TS enum is the
      only change the new value needs. */
+  status: text("status", { enum: ["open", "graded", "superseded"] }).notNull().default("open"),
+  realizedValue: real("realized_value"),
+  inRange: integer("in_range"),
+  gradedAt: text("graded_at"),
+});
+
+/* Raw / ungraded binder cards (Oct 15, 2026): the owner's two physical
+   binders, seeded from his valuation CSVs. These are ESTIMATED raw NM
+   values (valued 2026-10-15) — a different evidence class from the
+   graded book's verified comps, so they live in their own table and
+   NEVER enter the GRADED official, graded forecasts, or graded P&L.
+   OWNER DIRECTION (Oct 20, 2026) supersedes the Oct 15 separation for
+   totals/forecasts: raw joins ALONGSIDE graded in a clearly-composed
+   TOTAL COLLECTION VALUE (graded official + raw est., both labeled),
+   raw values are re-priced by the daily refresh (raw_price_points
+   accrues the history), and raw cards carry their OWN forecasts on a
+   raw basis only (raw_forecasts, from raw_sales_evidence + raw price
+   history — never graded comps). Lifecycle: in_binder →
+   sent_to_grading (still counted, badged "At grading") → graduated
+   (a graded cards row is created; this row leaves raw totals) or
+   sold / traded (leaves totals, kept on record). */
+export const rawCards = sqliteTable("raw_cards", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  printing: text("printing").notNull().default(""),
+  language: text("language").notNull().default("EN"),
+  rarity: text("rarity").notNull().default(""),
+  binder: integer("binder").notNull().default(1),
+  section: text("section").notNull().default(""),
+  quantity: integer("quantity").notNull().default(1),
+  estValueUsd: real("est_value_usd").notNull().default(0),
+  source: text("source").notNull().default(""),
+  valueNote: text("value_note").notNull().default(""),
+  variantFlag: integer("variant_flag").notNull().default(0),
+  status: text("status", { enum: ["in_binder", "sent_to_grading", "graduated", "sold", "traded"] }).notNull().default("in_binder"),
+  valuedAsOf: text("valued_as_of").notNull().default("2026-10-15"),
+  graduatedCert: text("graduated_cert"),
+  /* Actual card art for this exact printing (Oct 15, 2026 coverage
+     pass — see RAW_ART in rawArt.ts for the confidence gate). NULL
+     for rows no source could match confidently: the actual-art rule
+     is absolute, never a substitute printing. */
+  imageUrl: text("image_url"),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+/* Dated raw price-history points (Oct 20, 2026): one point per raw
+   row per revaluation — the Oct 15, 2026 valuation baseline plus one
+   point each time the refresh re-prices the row. RAW SOURCE POLICY
+   (Oct 21, 2026 — owner law): re-pricing points come from
+   PriceCharting / TCGplayer ONLY — the PriceCharting ungraded price
+   for the exact printing (source "PriceCharting raw"), or the
+   TCGplayer Near Mint market price when PriceCharting lacks the
+   exact printing (source "TCGplayer market"). No eBay sold, no
+   graded prices, no asks. priceUsd is PER COPY. This history is one
+   of the raw-basis inputs to the raw forecast engine; it never
+   feeds a graded figure. */
+export const rawPricePoints = sqliteTable("raw_price_points", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  rawCardId: integer("raw_card_id").notNull(),
+  priceUsd: real("price_usd").notNull(),
+  source: text("source").notNull().default(""),
+  recordedOn: text("recorded_on").notNull(),
+});
+
+/* Raw sold-comp evidence (Oct 20, 2026): completed RAW (ungraded)
+   sales of the exact raw printing, filed by the refresh research via
+   saveRawFindings. This is the raw forecast engine's comp set —
+   deliberately a SEPARATE table from sales_evidence so a graded sale
+   can never enter a raw forecast and a raw sale can never enter a
+   graded one. verified follows the same convention as
+   sales_evidence: 1 = sourced raw sold comp, 0 = context only. */
+export const rawSalesEvidence = sqliteTable("raw_sales_evidence", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  rawCardId: integer("raw_card_id").notNull(),
+  saleDate: text("sale_date").notNull(),
+  price: real("price").notNull(),
+  source: text("source").notNull(),
+  description: text("description").notNull().default(""),
+  verified: integer("verified").notNull().default(1),
+});
+
+/* Raw forecasts (Oct 20, 2026): the forecast engine's discipline on a
+   RAW basis only — 30/90/180-day ranges + confidence computed by the
+   same fcCompute math from raw sold comps (raw_sales_evidence) and
+   the raw price history (raw_price_points), NEVER from graded sales
+   or graded comps of the same card. Stored separately from
+   card_forecasts, labeled "raw basis" wherever shown, graded at
+   horizon against the row's then-current raw estimate the same way
+   graded forecasts grade against the graded official. */
+export const rawForecasts = sqliteTable("raw_forecasts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  rawCardId: integer("raw_card_id").notNull(),
+  issuedAt: text("issued_at").notNull(),
+  horizonDays: integer("horizon_days").notNull(),
+  rangeLow: real("range_low").notNull(),
+  rangeHigh: real("range_high").notNull(),
+  midpoint: real("midpoint").notNull(),
+  confidence: text("confidence", { enum: ["A", "B", "C"] }).notNull(),
+  basisN: integer("basis_n").notNull().default(0),
+  basisLastSale: text("basis_last_sale").notNull().default(""),
+  liquidity: text("liquidity", { enum: ["deep", "moderate", "thin"] }).notNull().default("thin"),
+  regime: text("regime", { enum: ["normal", "pump_suspended"] }).notNull().default("normal"),
+  modelVersion: text("model_version").notNull().default("fc-v1-raw"),
+  origin: text("origin", { enum: ["live", "backtest"] }).notNull().default("live"),
   status: text("status", { enum: ["open", "graded", "superseded"] }).notNull().default("open"),
   realizedValue: real("realized_value"),
   inRange: integer("in_range"),

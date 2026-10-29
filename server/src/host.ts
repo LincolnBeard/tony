@@ -171,6 +171,11 @@ const EXPECTED_TABLES = [
   "refresh_logs",
   "watch_price_points",
   "scout_configs",
+  "scout_dismissed_suggestions",
+  "raw_cards",
+  "raw_price_points",
+  "raw_sales_evidence",
+  "raw_forecasts",
 ];
 
 const BOOKKEEPING_TABLE = "__vault_embedded_migrations";

@@ -393,12 +393,20 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
 @keyframes scoutBreathe { 0%,100% { transform: scale(1, 1); } 50% { transform: scale(1.05, 0.94); } }
 @keyframes scoutCelebrate { 0%,100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-12px) rotate(-7deg); } 60% { transform: translateY(-12px) rotate(7deg); } }
 .roam-toggle {
-  position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 60;
+  /* VISUAL-VIEWPORT ANCHORING (owner fix, Oct 14, 2026 — "btns still
+     cut off"): right/bottom include the --vv-gap-* custom properties
+     the component measures from window.visualViewport — the amount
+     by which the LAYOUT viewport overhangs the VISIBLE frame in
+     embedded webview panels (Muse Mac app). In a plain browser the
+     gaps are 0 and this is the ordinary safe-area anchor. Width is
+     capped in dvw (dynamic viewport) units, never vw. */
+  position: fixed; right: max(14px, calc(env(safe-area-inset-right, 0px) + var(--vv-gap-right, 0px))); bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--vv-gap-bottom, 0px)); z-index: 60;
   display: flex; gap: 6px; pointer-events: auto;
   /* Floating-chrome rule (owner, Oct 14): the cluster may never
      extend past the viewport edge at any width — capped to the
      viewport minus the gutters, wrapping inside itself. */
-  max-width: calc(100vw - 28px); flex-wrap: wrap; justify-content: flex-end;
+  max-width: min(340px, calc(100dvw - 24px)); flex-wrap: wrap; justify-content: flex-end;
+  box-sizing: border-box;
 }
 .roam-toggle button {
   border-radius: 999px; padding: 8px 13px; font-size: 12px; font-weight: 700; white-space: nowrap;
@@ -406,16 +414,32 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
   box-shadow: 0 10px 24px var(--panel-shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .roam-toggle button:hover { border-color: var(--accent-strong); }
+/* ——— Collection grade + call grid (owner fix, Oct 15, 2026 — THIRD
+   report on this alignment): the grade chip is a FIXED-WIDTH BOX —
+   76px, sized to the widest label ("CGC 8.5") — and the call pill a
+   fixed 104px box; the pair forms ONE rigid two-column grid so both
+   right edges run ruler-straight down the list. Fixed geometry lives
+   in CSS classes (not per-row inline widths) with min/max locked, so
+   no row can hug its text or drift. ——— */
+.grade-pill-grid { display: grid; grid-template-columns: 76px 104px; gap: 8px; align-items: center; flex: none; }
+.grade-chip-box { width: 76px; min-width: 76px; max-width: 76px; box-sizing: border-box; text-align: center; overflow: hidden; }
+.call-pill-box { width: 104px; min-width: 104px; max-width: 104px; box-sizing: border-box; text-align: center; overflow: hidden; }
+@media (max-width: 639px) {
+  /* Phone: the chip drops out (grade still reads in the detail page)
+     and the grid collapses to the pill column alone. */
+  .grade-pill-grid { grid-template-columns: 104px; }
+  .grade-chip-box { display: none; }
+}
 /* On phones the toggle lifts clear of the floating capsule + FAB
    line (it previously sat underneath both at the corner). */
 @media (max-width: 767px) {
-  .roam-toggle { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .roam-toggle { bottom: calc(88px + env(safe-area-inset-bottom, 0px) + var(--vv-gap-bottom, 0px)); }
 }
-/* Tablet / narrow-desktop widths (~868px was the failing frame):
-   the Pause/Hide pair stacks vertically inside the safe area
-   instead of running off the right edge — both buttons stay fully
-   visible and tappable. */
-@media (max-width: 900px) {
+/* Tablet / narrow-desktop widths (868–1100px — the owner's Mac app
+   panel range, where the pair still clipped): the Pause/Hide pair
+   stacks vertically inside the safe area instead of running off
+   the right edge — both buttons stay fully visible and tappable. */
+@media (max-width: 1100px) {
   .roam-toggle { flex-direction: column; align-items: flex-end; flex-wrap: nowrap; }
 }
 /* On phones the roamers shrink and their bubbles narrow, so a passing scout
@@ -427,7 +451,7 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
 }
 .scout-bubble {
   position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(calc(-50% + var(--bubble-x, 0px)));
-  width: max-content; max-width: min(210px, calc(100vw - 28px)); z-index: 3;
+  width: max-content; max-width: min(210px, calc(100dvw - 28px)); z-index: 3;
   background: var(--bubble-bg); border: 1px solid var(--border); border-radius: 12px;
   padding: 6px 9px; font-size: 11px; line-height: 1.35; color: var(--text);
   box-shadow: 0 8px 20px var(--panel-shadow);

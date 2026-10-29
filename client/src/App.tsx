@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, fileToBase64 } from "@hatch/space-sdk/client";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -166,7 +166,7 @@ function anchorTopWithSettle() {
 function isVerifiedCompSale(s: { verified: boolean; source: string }): boolean {
   if (!s.verified) return false;
   const src = s.source ?? "";
-  if (/owner-kept|psa estimate|aggregator|pricecharting|cardtrack|pokeprices|collektr|collectr|context only/i.test(src)) return false;
+  if (/owner-kept|psa estimate|aggregator|pricecharting|cardtrack|card ?ladder|pokeprices|collektr|collectr|context only/i.test(src)) return false;
   return /eBay|Fanatics|Goldin|Heritage|PWCC|Mercari|Yahoo/i.test(src);
 }
 function saleVenue(s: { verified: boolean; source: string }): string {
@@ -283,15 +283,7 @@ function ScoutAvatar({ scout, size = 44 }: { scout?: Scout; size?: number }) {
    These are search URLs, never fabricated listing URLs: they open the
    marketplace's own live results for that card/theme in a new tab. */
 const WATCH_SEARCH_QUERIES: [string, string][] = [
-  ["Mew Star (Gold Star)", "Pokemon World Championship 2008 Mew Star Gold Star silver border"],
-  ["Latias Star (Gold Star)", "Pokemon World Championship 2006 Latias Star silver border"],
-  ["Lugia ex · 2006", "Pokemon World Championship 2006 Lugia ex silver border"],
-  ["Jolteon Star · 2008", "Pokemon World Championship 2008 Jolteon Star silver border"],
-  ["Jolteon Star · 2007", "Pokemon World Championship 2007 Jolteon Star silver border"],
-  ["Umbreon ex · 2006", "Pokemon World Championship 2006 Umbreon ex silver border"],
-  ["Rayquaza ex", "Pokemon World Championship 2007 Rayquaza ex delta silver border"],
-  ["Deoxys ex · 2006", "Pokemon World Championship 2006 Deoxys ex silver border"],
-  ["Jirachi · 2005", "Pokemon World Championship 2005 Jirachi silver border"],
+  ["Silver-Border Mid-Era", "Pokemon EX era Gold Star ex holo stamped reverse silver border"],
   ["Unpeeled Sheets · Series 1", "Japanese Pokemon Vending Series 1 unpeeled sheet"],
   ["Unpeeled Sheets · Series 2", "Japanese Pokemon Vending Series 2 unpeeled sheet"],
   ["Unpeeled Sheets · Series 3", "Japanese Pokemon Vending Series 3 unpeeled sheet"],
@@ -334,7 +326,7 @@ function watchSearchLink(w: WatchItem, scout?: Scout): { label: string; url: str
 
 /* ——— TIME-OF-DAY CYCLE ———
    The town lives on the VIEWER'S local clock (browser timezone, so it
-   travels with the viewer): Night 7pm–5am, Dawn 5–7am, Morning 7–11am,
+   travels with the owner): Night 7pm–5am, Dawn 5–7am, Morning 7–11am,
    Midday 11am–4pm, Golden hour 4–6pm, Dusk 6–7pm, then Night again.
    At 7:06pm Pacific in October this resolves to Night. The phase drives
    the town's sky, celestial body, stars, window/lamp lighting and pond,
@@ -837,6 +829,7 @@ function useIsMobileWidth(): boolean {
 }
 
 function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed = false }: { scouts: Scout[]; pinnedByScout: Map<string, Deal>; sightingByScout: Map<string, Deal>; suppressed?: boolean }) {
+  const toggleRef = useRef<HTMLDivElement | null>(null);
   const walkerRefs = useRef(new Map<string, HTMLDivElement>());
   const flipRefs = useRef(new Map<string, HTMLDivElement>());
   const rigsRef = useRef(new Map<string, Rig>());
@@ -848,6 +841,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
      found above it fades out until it is back on the ground. */
   const zoneRef = useRef<{ top: number; bottom: number }>({ top: 0, bottom: 0 });
   const scurryQueueRef = useRef<string[]>([]);
+  const guardTickRef = useRef(0);
   const prevPinsRef = useRef<Map<string, number> | null>(null);
   const nextPeekAtRef = useRef(0);
   const peekIdxRef = useRef(0);
@@ -863,6 +857,93 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
   }, []);
 
   const roaming = !reduced && mode === "roam" && scouts.length > 0;
+
+  /* ——— VISUAL-VIEWPORT ANCHORING (owner fix, Oct 14, 2026 — the
+     "btns still cut off" repeat): the Pause/Hide cluster is
+     position:fixed, which anchors to the LAYOUT viewport. In the
+     Muse Mac app panel the layout viewport can be WIDER/TALLER
+     than the visible frame (the earlier fix verified clean at 390
+     and 1440 in a plain browser, yet the pills still clipped at
+     the owner's ~868–1000px panel width). This effect measures
+     the divergence with the visualViewport API and publishes it
+     as --vv-gap-right / --vv-gap-bottom on the cluster itself;
+     the CSS adds those gaps to its right/bottom offsets, so the
+     pills anchor to the VISIBLE frame at every width. A second
+     pass measures the cluster's own rendered box against the
+     visible size and nudges it in with `translate` if anything
+     still overflows — the fix is driven by the rendered box, not
+     by assumed viewport numbers. */
+  useEffect(() => {
+    const el = toggleRef.current;
+    if (!el || typeof window === "undefined") return;
+    let raf = 0;
+    const apply = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const vv = window.visualViewport;
+        const layoutW = window.innerWidth, layoutH = window.innerHeight;
+        let gapR = 0, gapB = 0;
+        if (vv) {
+          gapR = Math.max(0, Math.round(layoutW - (vv.offsetLeft + vv.width)));
+          gapB = Math.max(0, Math.round(layoutH - (vv.offsetTop + vv.height)));
+        }
+        el.style.setProperty("--vv-gap-right", `${gapR}px`);
+        el.style.setProperty("--vv-gap-bottom", `${gapB}px`);
+        /* EXPLICIT VISUAL-VIEWPORT POSITIONING (Oct 15, 2026 —
+           FOURTH clipping report, incl. on the card detail page):
+           the gap + translate-nudge approach kept losing in the
+           Muse Mac app panel — CSS right/bottom anchors to the
+           LAYOUT viewport and the nudge compared rects captured in
+           a different coordinate moment, so the cluster could sit
+           past the visible right edge while every measurement said
+           it was inside. The cluster is now positioned by explicit
+           left/top computed FROM the visual viewport on every clamp
+           pass (mount, resize, scroll, ResizeObserver, 1s
+           heartbeat): left = vv.offsetLeft + vv.width − own width
+           − 14, top likewise with the CSS bottom gap (88px at
+           phone widths for the capsule/FAB line, else 14px). Its
+           rendered box therefore cannot extend past the visible
+           frame by construction, on any page — detail included. */
+        el.style.translate = "";
+        const visW = vv ? vv.width : layoutW;
+        const visH = vv ? vv.height : layoutH;
+        const offL = vv ? vv.offsetLeft : 0;
+        const offT = vv ? vv.offsetTop : 0;
+        const bottomGap = visW <= 767 ? 88 : 14;
+        const w = el.offsetWidth, h = el.offsetHeight;
+        if (w > 0 && h > 0) {
+          el.style.right = "auto";
+          el.style.bottom = "auto";
+          el.style.left = `${Math.max(offL + 12, offL + visW - w - 14)}px`;
+          el.style.top = `${Math.max(offT + 12, offT + visH - h - bottomGap)}px`;
+        }
+      });
+    };
+    apply();
+    const vv = window.visualViewport;
+    window.addEventListener("resize", apply);
+    window.addEventListener("scroll", apply, { passive: true });
+    if (vv) { vv.addEventListener("resize", apply); vv.addEventListener("scroll", apply); }
+    /* CONTINUOUS clamp (Oct 15, 2026 — third report): the one-shot /
+       event-only passes above still missed the owner's panel,
+       because the divergence appears when the webview finishes
+       laying out (fonts, panel settle, content growth) — after the
+       mount-time measurement. A ResizeObserver on the cluster and
+       the root element plus a 1s heartbeat re-measures for the
+       component's whole life, so the nudge tracks the real frame
+       instead of the frame at mount. */
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => apply()) : null;
+    if (ro) { ro.observe(el); if (document.documentElement) ro.observe(document.documentElement); if (document.body) ro.observe(document.body); }
+    const heartbeat = window.setInterval(apply, 1000);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearInterval(heartbeat);
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", apply);
+      window.removeEventListener("scroll", apply);
+      if (vv) { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); }
+    };
+  }, [mode, suppressed]);
 
   /* ——— Pin detection: a NEW pinned deal for a scout queues its scurry
      to the top. The first observation only seeds the known-pins set, so
@@ -954,7 +1035,11 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       if (document.hidden) return;
-      const W = window.innerWidth, H = window.innerHeight;
+      /* Bounds are the VISUAL viewport when the API exists — in
+         webview panels where the layout viewport runs wider than
+         the visible frame, innerWidth would let sprites (and their
+         bubbles) roam past the edge the owner can actually see. */
+      const W = window.visualViewport ? window.visualViewport.width : window.innerWidth, H = window.visualViewport ? window.visualViewport.height : window.innerHeight;
       if (W < 60 || H < 60) return;
       if (now - lastPanelScan > 600) { scanPanels(); lastPanelScan = now; }
       if (nextPeekAtRef.current === 0) nextPeekAtRef.current = now + rand(18000, 30000);
@@ -978,7 +1063,18 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
         if (rig) {
           const leftEdge = peekIdxRef.current % 2 === 0;
           rig.mode = "peek"; rig.modeUntil = now + 4000; rig.goneUntil = 0;
-          rig.x = leftEdge ? -SPRITE_W * 0.42 : W - SPRITE_W * 0.58;
+          /* RIGHT-EDGE LAW (Oct 15, 2026 — third clipping report):
+             a right-edge peek used to park the sprite 58% OFF the
+             right edge — in the owner's panel those half-off sprites
+             (and a roaming sprite whose bounds came from a wider
+             box) read as orange slivers clipped at the frame edge
+             at multiple heights. Right peeks now hug INSIDE the
+             visible frame, fully rendered; nothing a scout does may
+             cross the visual right edge, ever. (Left peeks keep
+             their half-off pose — the left edge was never reported,
+             and the geometry guard below still keeps every other
+             mode inside on all four sides.) */
+          rig.x = leftEdge ? -SPRITE_W * 0.42 : Math.max(2, W - SPRITE_W - 2);
           /* Peeks happen at the GROUND line (the roam zone), at the
              page edge — never mid-sky. Prefer a ground height whose
              (clamped) box is panel-free. */
@@ -1124,6 +1220,33 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
         el.dataset.celebrate = rig.mode === "celebrate" ? "1" : "0";
         el.style.opacity = String(targetOpacity);
         el.style.transform = `translate(${rig.x.toFixed(1)}px, ${rig.y.toFixed(1)}px)`;
+        /* ——— CONTINUOUS GEOMETRY GUARD (Oct 15, 2026 — third
+           clipping report): bounds math alone kept missing the
+           owner's Mac panel, where the layout viewport and the
+           visible frame diverge under display scaling, so targets
+           computed from one box rendered in another. Every ~200ms
+           the walker's RENDERED box is measured against the visual
+           viewport (client rects already live in visual coords)
+           and the rig is pulled back inside — right edge first:
+           nothing crosses the visual right edge, ever. The one
+           deliberate exception is a left-edge peek's pose. The
+           name label under the sprite can overhang the walker box
+           by a few px, so the right limit carries a 12px margin. */
+        guardTickRef.current += 1;
+        if (guardTickRef.current % 12 === 0 && rig.mode !== "hidden") {
+          const rect = el.getBoundingClientRect();
+          const visW = W, visH = H;
+          let gx = rig.x, gy = rig.y;
+          if (rect.right > visW - 12) gx -= Math.ceil(rect.right - (visW - 12));
+          if (rect.bottom > visH - 2) gy -= Math.ceil(rect.bottom - (visH - 2));
+          if (rect.top < 0) gy -= Math.floor(rect.top);
+          if (rig.mode !== "peek" && rect.left < 0) gx -= Math.floor(rect.left);
+          if (gx !== rig.x || gy !== rig.y) {
+            rig.x = gx; rig.y = gy;
+            if (rig.mode === "roam") { rig.tx = Math.min(rig.tx, gx); rig.ty = Math.min(rig.ty, gy); }
+            el.style.transform = `translate(${rig.x.toFixed(1)}px, ${rig.y.toFixed(1)}px)`;
+          }
+        }
         const cx = rig.x + SPRITE_W / 2, half = Math.min(132, W * 0.42);
         let shift = 0;
         if (cx < half) shift = half - cx; else if (cx > W - half) shift = W - half - cx;
@@ -1182,7 +1305,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
         </div>
       )}
       {!suppressed && (
-      <div className="roam-toggle" role="group" aria-label="Scout roaming controls">
+      <div ref={toggleRef} className="roam-toggle" role="group" aria-label="Scout roaming controls">
         {mode === "hidden"
           ? <button aria-label="Show roaming scouts" onClick={() => setMode("roam")}>🐾 Show scouts</button>
           : <>
@@ -1473,10 +1596,14 @@ function DeltaChip({ value }: { value: number | null }) {
    other card gets its note split by sentence plus data counterpoints
    from decisionFor(). No calls, values or note facts change. */
 const DECISION_SPLITS: Record<string, { pros: string[]; cons: string[] }> = {
-  /* Demo export: no curated per-cert splits. The private deployment
-     curates splits for specific certs here; every other card's
-     Decision block is derived from its stored note plus its own
-     data points. */
+  "DEMO-1002": {
+    pros: ["Blue-chip vintage — the most liquid name in the hobby, with a deep verified comp tape across both primary venues", "PSA 9 keeps the card inside the deepest buyer pool for this printing"],
+    cons: ["Grade scarcity is limited at PSA 9 — a substantial pop in grade means upside tracks the broader vintage market rather than supply pressure", "A large position relative to this portfolio, so a soft comp moves the total"],
+  },
+  "DEMO-1003": {
+    pros: ["Marquee modern alternate art with enduring collector demand (advisor note)", "Recent verified PSA 10 comps support the checked level"],
+    cons: ["Modern card with a growing PSA 10 population — supply dilution caps the upside", "One of the largest positions in the portfolio — trimming into strength reduces concentration"],
+  },
 };
 function decisionFor(card: Card, ctx: { verifiedSales: number; changePct: number | null; sharePct: number | null }): { pros: string[]; cons: string[] } {
   const curated = DECISION_SPLITS[card.cert];
@@ -1484,7 +1611,14 @@ function decisionFor(card: Card, ctx: { verifiedSales: number; changePct: number
   const pros: string[] = []; const cons: string[] = [];
   const CON = /unverified|concentration|risk|volatil|high pop|caps|down |soften|no price|no vault|excluded|premium/i;
   const PRO = /scarce|scarcity|liquid|demand|support|strength|beloved|iconic|blue-chip|steady|anchor/i;
-  for (const sent of card.advisorReason.split(/(?<=[.!])\s+/).map(t => t.trim()).filter(Boolean)) {
+  // No-trade-talk render guard (owner, Oct 16, 2026): advisor copy
+  // argues from the card's own data only — strip any "(vs …)"
+  // comparison parenthetical and drop any sentence that leans on a
+  // past trade, whatever a stored reason still contains. The stored
+  // record itself is untouched; this governs what renders.
+  const cleanReason = card.advisorReason.replace(/\s*\(vs [^)]*\)/g, "");
+  for (const sent of cleanReason.split(/(?<=[.!])\s+/).map(t => t.trim()).filter(Boolean)) {
+    if (/gengar prime|acquired via trade|you traded|traded away|the card you traded/i.test(sent)) continue;
     if (CON.test(sent)) cons.push(sent);
     else if (PRO.test(sent)) pros.push(sent);
     else (card.advisorCall.includes("SELL") || card.advisorCall.includes("TRIM") ? cons : pros).push(sent);
@@ -1779,35 +1913,145 @@ function CardDispositionBlock({ card, busy, onSubmit }: { card: Card; busy: bool
   );
 }
 
-const SCOUT_FOCUS_GROUPS = ["Silver-Border WC", "Japanese Vending Series", "LV.X lag", "Southern Islands", "e-Series / Crystal", "HGSS Primes", "Sun & Moon mid-modern", "XY Secret Rares", "Japanese imports", "Sealed", "151 second-tier", "Watchlist"];
+const SCOUT_FOCUS_GROUPS = ["Silver-Border Mid-Era", "Japanese Vending Series", "LV.X lag", "Southern Islands", "e-Series / Crystal", "HGSS Primes", "Sun & Moon mid-modern", "XY Secret Rares", "Japanese imports", "Sealed", "151 second-tier", "Watchlist"];
+const SCOUT_ERAS: { key: string; label: string }[] = [
+  { key: "wotc", label: "WOTC vintage" }, { key: "eseries", label: "e-Series" }, { key: "ex", label: "EX" },
+  { key: "dp", label: "DP / Platinum" }, { key: "hgss", label: "HGSS" }, { key: "bw", label: "BW" },
+  { key: "xy", label: "XY" }, { key: "sm", label: "Sun & Moon" }, { key: "swsh", label: "Sword & Shield" },
+  { key: "sv", label: "Scarlet & Violet" }, { key: "japanese", label: "Japanese" },
+];
+const SCOUT_CARD_TYPES: { key: string; label: string }[] = [
+  { key: "alt_art", label: "Alt art / SIR" }, { key: "full_art", label: "Full art" }, { key: "secret_rare", label: "Secret rare" },
+  { key: "gold_star", label: "Gold Star" }, { key: "crystal", label: "Crystal" }, { key: "prime_legend", label: "Prime / LEGEND" },
+  { key: "promo", label: "Promo" }, { key: "sealed", label: "Sealed product" }, { key: "raw_candidate", label: "Raw grading candidates" },
+];
+const SCOUT_GRADERS = ["PSA", "CGC", "BGS", "SGC", "Raw"];
+const SCOUT_GRADE_BANDS: { key: string; label: string }[] = [
+  { key: "any", label: "Any grade" }, { key: "ten_only", label: "10 only" }, { key: "nine_plus", label: "9+" },
+  { key: "value_8_9", label: "8–9 value band" }, { key: "raw_only", label: "Raw only" },
+];
+const SCOUT_DEAL_SHAPES: { key: string; label: string }[] = [
+  { key: "auction", label: "Auctions" }, { key: "bin", label: "Buy-it-now" }, { key: "best_offer", label: "Best-offer" },
+];
+type ScoutCfgFull = { isActive: boolean; focusGroups: string[]; ceilingUsd: number | null; tier1DiscountPct: number | null; marketplaces: string; eras: string[]; cardTypes: string[]; graders: string[]; gradeBand: string; floorUsd: number | null; popCeiling: number | null; momentumOnly: boolean; forecastUpsideOnly: boolean; liquidMinSales: number | null; dealShapes: string[] };
+/* Compact "what it tracks" tokens for the roster card — tokens, not
+   prose: focus · eras · types · grade band · $floor–$ceiling · signals. */
+function scoutTracksTokens(cfg: ScoutCfgFull & { hasSavedConfig?: boolean }, fallbackTerritory: string): string {
+  if (!cfg.hasSavedConfig) return fallbackTerritory;
+  const toks: string[] = [];
+  toks.push(cfg.focusGroups.length ? cfg.focusGroups.join(", ") : "All groups");
+  if (cfg.eras.length) toks.push(cfg.eras.map(k => SCOUT_ERAS.find(e => e.key === k)?.label ?? k).join(" · "));
+  if (cfg.cardTypes.length) toks.push(cfg.cardTypes.map(k => SCOUT_CARD_TYPES.find(t => t.key === k)?.label ?? k).join(" · "));
+  if (cfg.graders.length) toks.push(cfg.graders.join("/"));
+  if (cfg.gradeBand && cfg.gradeBand !== "any") toks.push(SCOUT_GRADE_BANDS.find(b => b.key === cfg.gradeBand)?.label ?? cfg.gradeBand);
+  if (cfg.floorUsd != null || cfg.ceilingUsd != null) toks.push(`${cfg.floorUsd != null ? "$" + cfg.floorUsd : "$0"}–${cfg.ceilingUsd != null ? "$" + cfg.ceilingUsd : "∞"}`);
+  if (cfg.popCeiling != null) toks.push(`Pop ≤${cfg.popCeiling}`);
+  if (cfg.momentumOnly) toks.push("Momentum ↑");
+  if (cfg.forecastUpsideOnly) toks.push("Forecast ↑");
+  if (cfg.liquidMinSales != null) toks.push(`Liquid ≥${cfg.liquidMinSales}/30d`);
+  if (cfg.dealShapes.length) toks.push(cfg.dealShapes.map(k => SCOUT_DEAL_SHAPES.find(s => s.key === k)?.label ?? k).join(" · "));
+  if (cfg.marketplaces.trim()) toks.push(cfg.marketplaces.trim());
+  return toks.join(" · ");
+}
 
-/* Per-scout setup form (spec R.3): active on/off, hunt focus groups,
-   ceiling, Tier 1 threshold, marketplace scope. Saving writes the
-   scout_configs row the sweep + refresh read. */
-function ScoutSetupForm({ scoutName, config, busy, onSave }: { scoutName: string; config: { isActive: boolean; focusGroups: string[]; ceilingUsd: number | null; tier1DiscountPct: number | null; marketplaces: string }; busy: boolean; onSave: (args: { isActive: boolean; focusGroups: string[]; ceilingUsd: number | null; tier1DiscountPct: number | null; marketplaces: string }) => void }) {
+/* Per-scout setup form (spec R.3 + targeting expansion, Oct 15,
+   2026): grouped dimensions — hunt focus, era/set, card type,
+   grader & grade, price band, market signals, marketplace scope.
+   Every group is a labeled fieldset (bold label owns its line, chips
+   underneath); groups collapse via <details> so the form stays
+   scannable on a phone. Saving writes the scout_configs row the
+   sweep, the capture gate and the refresh brief all read — a saved
+   dimension filters real targets, it is never decoration. */
+function ScoutSetupForm({ scoutName, config, busy, onSave }: { scoutName: string; config: ScoutCfgFull; busy: boolean; onSave: (args: ScoutCfgFull) => void }) {
   const [active, setActive] = useState(config.isActive);
   const [groups, setGroups] = useState<string[]>(config.focusGroups);
+  const [eras, setEras] = useState<string[]>(config.eras);
+  const [types, setTypes] = useState<string[]>(config.cardTypes);
+  const [graders, setGraders] = useState<string[]>(config.graders);
+  const [band, setBand] = useState(config.gradeBand || "any");
+  const [shapes, setShapes] = useState<string[]>(config.dealShapes);
+  const [floor, setFloor] = useState(config.floorUsd != null ? String(config.floorUsd) : "");
   const [ceiling, setCeiling] = useState(config.ceilingUsd != null ? String(config.ceilingUsd) : "");
   const [tier1, setTier1] = useState(config.tier1DiscountPct != null ? String(config.tier1DiscountPct) : "");
+  const [popCeil, setPopCeil] = useState(config.popCeiling != null ? String(config.popCeiling) : "");
+  const [liquidMin, setLiquidMin] = useState(config.liquidMinSales != null ? String(config.liquidMinSales) : "");
+  const [momentum, setMomentum] = useState(config.momentumOnly);
+  const [fcUpside, setFcUpside] = useState(config.forecastUpsideOnly);
   const [markets, setMarkets] = useState(config.marketplaces);
   const inputCls = "touch-target rounded-full px-4 py-2 text-sm outline-none w-full min-w-0";
   const inputStyle = { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" } as const;
-  const toggleGroup = (g: string) => setGroups(prev => prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]);
+  const toggleIn = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (g: string) => setter(prev => prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]);
+  const chip = (on: boolean) => on ? { background: "var(--accent)", color: "#1a0b36", borderColor: "var(--accent)" } : { borderColor: "var(--hairline)", color: "var(--dim)" };
+  const chipBtn = "touch-target rounded-full px-3 py-1.5 text-xs font-bold border";
+  const groupLabel = "text-xs font-bold";
   return (
-    <form className="mt-3 grid gap-3" aria-label={`Setup for scout ${scoutName}`} onSubmit={e => { e.preventDefault(); onSave({ isActive: active, focusGroups: groups, ceilingUsd: ceiling.trim() ? Number(ceiling) : null, tier1DiscountPct: tier1.trim() ? Number(tier1) : null, marketplaces: markets.trim() }); }}>
+    <form className="mt-3 grid gap-3" aria-label={`Setup for scout ${scoutName}`} onSubmit={e => { e.preventDefault(); onSave({ isActive: active, focusGroups: groups, eras, cardTypes: types, graders, gradeBand: band, dealShapes: shapes, floorUsd: floor.trim() ? Number(floor) : null, ceilingUsd: ceiling.trim() ? Number(ceiling) : null, tier1DiscountPct: tier1.trim() ? Number(tier1) : null, popCeiling: popCeil.trim() ? Math.round(Number(popCeil)) : null, liquidMinSales: liquidMin.trim() ? Math.round(Number(liquidMin)) : null, momentumOnly: momentum, forecastUpsideOnly: fcUpside, marketplaces: markets.trim() }); }}>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" role="switch" aria-checked={active} aria-label={`${scoutName} active`} onClick={() => setActive(v => !v)} className="touch-target rounded-full px-4 py-2 text-sm font-bold border" style={active ? { background: "var(--hold)", color: "var(--ink-on-fill)", borderColor: "var(--hold)" } : { borderColor: "var(--hairline)", color: "var(--dim)" }}>{active ? "● Active" : "○ Off"}</button>
         <span className="text-xs" style={{ color: "var(--faint)" }}>{active ? "This scout hunts on every sweep." : "Off — its targets are skipped entirely until you turn it back on."}</span>
       </div>
-      <fieldset>
-        <legend className="text-xs font-bold" style={{ color: "var(--dim)" }}>Hunt focus — which watch groups this scout owns (none ticked = all groups)</legend>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
+      <details open className="rounded-xl px-3 py-2" style={{ border: "1px solid var(--hairline)" }}>
+        <summary className={groupLabel} style={{ color: "var(--text)", cursor: "pointer", minHeight: 32, display: "flex", alignItems: "center" }}>Hunt focus — watch groups (none ticked = all groups)</summary>
+        <div className="mt-1.5 flex flex-wrap gap-1.5 pb-1">
           {SCOUT_FOCUS_GROUPS.map(g => (
-            <button key={g} type="button" aria-pressed={groups.includes(g)} aria-label={`Focus group ${g} for ${scoutName}`} onClick={() => toggleGroup(g)} className="touch-target rounded-full px-3 py-1.5 text-xs font-bold border" style={groups.includes(g) ? { background: "var(--accent)", color: "#1a0b36", borderColor: "var(--accent)" } : { borderColor: "var(--hairline)", color: "var(--dim)" }}>{g}</button>
+            <button key={g} type="button" aria-pressed={groups.includes(g)} aria-label={`Focus group ${g} for ${scoutName}`} onClick={() => toggleIn(setGroups)(g)} className={chipBtn} style={chip(groups.includes(g))}>{g}</button>
           ))}
         </div>
-      </fieldset>
-      <div className="grid gap-2 sm:grid-cols-3">
+      </details>
+      <details open className="rounded-xl px-3 py-2" style={{ border: "1px solid var(--hairline)" }}>
+        <summary className={groupLabel} style={{ color: "var(--text)", cursor: "pointer", minHeight: 32, display: "flex", alignItems: "center" }}>Era / set (none ticked = all eras)</summary>
+        <div className="mt-1.5 flex flex-wrap gap-1.5 pb-1">
+          {SCOUT_ERAS.map(g => (
+            <button key={g.key} type="button" aria-pressed={eras.includes(g.key)} aria-label={`Era ${g.label} for ${scoutName}`} onClick={() => toggleIn(setEras)(g.key)} className={chipBtn} style={chip(eras.includes(g.key))}>{g.label}</button>
+          ))}
+        </div>
+      </details>
+      <details open className="rounded-xl px-3 py-2" style={{ border: "1px solid var(--hairline)" }}>
+        <summary className={groupLabel} style={{ color: "var(--text)", cursor: "pointer", minHeight: 32, display: "flex", alignItems: "center" }}>Card type (none ticked = all types)</summary>
+        <div className="mt-1.5 flex flex-wrap gap-1.5 pb-1">
+          {SCOUT_CARD_TYPES.map(g => (
+            <button key={g.key} type="button" aria-pressed={types.includes(g.key)} aria-label={`Card type ${g.label} for ${scoutName}`} onClick={() => toggleIn(setTypes)(g.key)} className={chipBtn} style={chip(types.includes(g.key))}>{g.label}</button>
+          ))}
+        </div>
+      </details>
+      <details className="rounded-xl px-3 py-2" style={{ border: "1px solid var(--hairline)" }}>
+        <summary className={groupLabel} style={{ color: "var(--text)", cursor: "pointer", minHeight: 32, display: "flex", alignItems: "center" }}>Grader &amp; grade</summary>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {SCOUT_GRADERS.map(g => (
+            <button key={g} type="button" aria-pressed={graders.includes(g)} aria-label={`Grader ${g} for ${scoutName}`} onClick={() => toggleIn(setGraders)(g)} className={chipBtn} style={chip(graders.includes(g))}>{g}</button>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5 pb-1" role="radiogroup" aria-label={`Grade band for ${scoutName}`}>
+          {SCOUT_GRADE_BANDS.map(b => (
+            <button key={b.key} type="button" role="radio" aria-checked={band === b.key} aria-label={`Grade band ${b.label} for ${scoutName}`} onClick={() => setBand(b.key)} className={chipBtn} style={chip(band === b.key)}>{b.label}</button>
+          ))}
+        </div>
+      </details>
+      <details className="rounded-xl px-3 py-2" style={{ border: "1px solid var(--hairline)" }}>
+        <summary className={groupLabel} style={{ color: "var(--text)", cursor: "pointer", minHeight: 32, display: "flex", alignItems: "center" }}>Market signals — only targets showing the signal</summary>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <button type="button" aria-pressed={momentum} aria-label={`Rising momentum only for ${scoutName}`} onClick={() => setMomentum(v => !v)} className={chipBtn} style={chip(momentum)}>Rising momentum</button>
+          <button type="button" aria-pressed={fcUpside} aria-label={`Forecast upside only for ${scoutName}`} onClick={() => setFcUpside(v => !v)} className={chipBtn} style={chip(fcUpside)}>Forecast upside</button>
+        </div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2 pb-1">
+          <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Low pop only — pop ceiling
+            <input aria-label={`${scoutName} pop ceiling`} value={popCeil} onChange={e => setPopCeil(e.target.value)} inputMode="numeric" placeholder="Any pop" className={inputCls} style={inputStyle} /></label>
+          <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Liquid only — min verified sales / 30d
+            <input aria-label={`${scoutName} minimum verified sales per 30 days`} value={liquidMin} onChange={e => setLiquidMin(e.target.value)} inputMode="numeric" placeholder="Any volume" className={inputCls} style={inputStyle} /></label>
+        </div>
+        <p className="text-xs pb-1" style={{ color: "var(--faint)" }}>Signal filters need the signal on file — a target with no pop, tape or forecast data is filtered out, never assumed in.</p>
+      </details>
+      <details className="rounded-xl px-3 py-2" style={{ border: "1px solid var(--hairline)" }}>
+        <summary className={groupLabel} style={{ color: "var(--text)", cursor: "pointer", minHeight: 32, display: "flex", alignItems: "center" }}>Deal shape (none ticked = all shapes)</summary>
+        <div className="mt-1.5 flex flex-wrap gap-1.5 pb-1">
+          {SCOUT_DEAL_SHAPES.map(g => (
+            <button key={g.key} type="button" aria-pressed={shapes.includes(g.key)} aria-label={`Deal shape ${g.label} for ${scoutName}`} onClick={() => toggleIn(setShapes)(g.key)} className={chipBtn} style={chip(shapes.includes(g.key))}>{g.label}</button>
+          ))}
+        </div>
+      </details>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Price floor (USD) — ignores deals below
+          <input aria-label={`${scoutName} price floor in US dollars`} value={floor} onChange={e => setFloor(e.target.value)} inputMode="decimal" placeholder="No floor" className={inputCls} style={inputStyle} /></label>
         <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Ceiling (USD) — caps its targets' max-buy
           <input aria-label={`${scoutName} ceiling in US dollars`} value={ceiling} onChange={e => setCeiling(e.target.value)} inputMode="decimal" placeholder="No ceiling" className={inputCls} style={inputStyle} /></label>
         <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Tier 1 threshold (% under comp)
@@ -1817,6 +2061,323 @@ function ScoutSetupForm({ scoutName, config, busy, onSave }: { scoutName: string
       </div>
       <div><button type="submit" disabled={busy} aria-label={`Save setup for ${scoutName}`} className="touch-target rounded-full px-5 py-2.5 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36" }}>Save setup</button></div>
     </form>
+  );
+}
+
+/* ——— Raw / Ungraded collection (Oct 15, 2026; flat-list +
+   detail-page pass, same day) ———
+   Vault › Collection behind the Graded | Raw toggle. Raw mode is
+   ONE FLAT LIST in the graded rows' exact geometry (thumbnail slot,
+   name + meta, the rigid grade-pill grid with a RAW chip in the
+   grade slot, the fixed trend slot, value right) — no binder
+   grouping, no section subtotals; binder survives only as data
+   (detail-page meta + a "Binder: All" filter). Every row carries a
+   rubric-derived advisor call (server-side deterministic rubric —
+   see rawAdvisor in actions.ts) rendered through the same pillCall
+   mapping as graded. Rows click through to a RAW DETAIL PAGE on
+   the graded template; the lifecycle (Sent to grading / Graduate /
+   Sold / Traded) lives THERE, not on the list. All figures are
+   ESTIMATED raw NM values from the Oct 15, 2026 valuation — never
+   "official", never blended with the graded book. */
+type RawCardT = Portfolio["rawCards"][number];
+type RawTotalsT = Portfolio["rawTotals"];
+type RepricingT = Portfolio["repricing"];
+type RawForecastT = Portfolio["rawForecasts"][number];
+type RawPointT = Portfolio["rawPricePoints"][number];
+type RawSaleT = Portfolio["rawSales"][number];
+type RawStatusAction = "sent_to_grading" | "return_to_binder" | "sold" | "traded";
+
+const rawSectionLabel = (s: string) => s === "DragonFighting" ? "Dragon / Fighting" : s;
+const rawValuedLabel = (iso: string) => iso === "2026-10-15" ? "Oct 15, 2026" : iso;
+const RAW_STATUS_LABEL: Record<string, string> = { in_binder: "In binder", sent_to_grading: "At grading", graduated: "Graduated", sold: "Sold", traded: "Traded away" };
+
+function RawGraduateForm({ card, busy, onGraduate, onCancel }: { card: RawCardT; busy: boolean; onGraduate: (id: number, grader: string, grade: string, cert: string) => void; onCancel: () => void }) {
+  const [grader, setGrader] = useState("PSA");
+  const [grade, setGrade] = useState("");
+  const [cert, setCert] = useState("");
+  const inputCls = "w-full rounded-xl px-3 py-2 text-sm outline-none";
+  const inputStyle: CSSProperties = { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" };
+  return (
+    <form aria-label={`Graduate ${card.name} — enter the grading result`} className="mt-2 grid gap-2 rounded-xl p-3" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}
+      onSubmit={e => { e.preventDefault(); if (grade.trim() && cert.trim()) onGraduate(card.id, grader, grade.trim(), cert.trim()); }}>
+      <p className="text-xs leading-relaxed" style={{ color: "var(--dim)" }}>It came back graded — enter the result. One copy graduates into the graded Collection at its raw estimate as an unverified vault value; the refresh prices it from verified comps from there.</p>
+      <div className="grid grid-cols-3 gap-2">
+        <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Grader
+          <select aria-label={`Grader for ${card.name}`} value={grader} onChange={e => setGrader(e.target.value)} className={inputCls} style={inputStyle}><option value="PSA">PSA</option><option value="CGC">CGC</option><option value="BGS">BGS</option><option value="SGC">SGC</option></select></label>
+        <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Grade
+          <input aria-label={`Grade for ${card.name}`} value={grade} onChange={e => setGrade(e.target.value)} placeholder="9" className={inputCls} style={inputStyle} /></label>
+        <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Cert number
+          <input aria-label={`Cert number for ${card.name}`} value={cert} onChange={e => setCert(e.target.value)} placeholder="Cert #" className={inputCls} style={inputStyle} /></label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy || !grade.trim() || !cert.trim()} aria-label={`Confirm graduation of ${card.name} into the graded collection`} className="touch-target rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36" }}>Graduate into Collection</button>
+        <button type="button" onClick={onCancel} aria-label={`Cancel graduation of ${card.name}`} className="touch-target rounded-full px-4 py-2 text-xs font-bold" style={{ border: "1px solid var(--border)", color: "var(--dim)" }}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function RawCollectionView({ cards, totals, repricing, search, setSearch, sort, setSort, candidatesOnly, setCandidatesOnly, binderFilter, setBinderFilter, callFilter, setCallFilter, onOpen }: {
+  cards: RawCardT[]; totals: RawTotalsT; repricing: RepricingT;
+  search: string; setSearch: (v: string) => void;
+  sort: "value" | "valueAsc" | "name"; setSort: (v: "value" | "valueAsc" | "name") => void;
+  candidatesOnly: boolean; setCandidatesOnly: (v: boolean) => void;
+  binderFilter: string; setBinderFilter: (v: string) => void;
+  callFilter: string; setCallFilter: (v: string) => void;
+  onOpen: (id: number) => void;
+}) {
+  const counted = cards.filter(c => c.status === "in_binder" || c.status === "sent_to_grading");
+  const history = cards.filter(c => c.status === "graduated" || c.status === "sold" || c.status === "traded");
+  const q = search.trim().toLowerCase();
+  const visible = counted
+    .filter(c => (!candidatesOnly || c.estValueUsd >= 20)
+      && (binderFilter === "All" || c.binder === Number(binderFilter))
+      && (callFilter === "All" || c.advisorCall.includes(callFilter))
+      && (!q || `${c.name} ${c.printing} ${c.section} ${c.rarity}`.toLowerCase().includes(q)))
+    .slice()
+    /* Value sort keys on the DISPLAYED primary value — the row
+       total (lineValueUsd = per-copy est. × quantity), not the
+       per-copy estValueUsd. The row renders lineValueUsd as its
+       right-hand value and the per-copy figure only as a secondary
+       "ea" note, so ordering by per-copy made multi-copy rows sit
+       out of sequence (a $30.63 ×3 row between $10.50 and $10
+       singles). Per-copy stays only as a deterministic tie-break
+       when two row totals are equal. This one comparator also
+       orders the Grade candidates lens (same visible list). */
+    .sort((a, b) => {
+      if (sort === "name") return a.name.localeCompare(b.name);
+      if (sort === "valueAsc") return (a.lineValueUsd - b.lineValueUsd) || (a.estValueUsd - b.estValueUsd) || a.name.localeCompare(b.name);
+      return (b.lineValueUsd - a.lineValueUsd) || (b.estValueUsd - a.estValueUsd) || a.name.localeCompare(b.name);
+    });
+  return (
+    <div>
+      {/* Raw roll-up — estimates, labelled as estimates. The graded
+          hero and graded stats never see these numbers. No binder
+          breakdown (owner, Oct 15): one collection, one roll-up. */}
+      <div className="quiet-panel p-4 sm:p-5" role="group" aria-label="Raw collection roll-up — estimated values">
+        <p className="num font-display text-2xl font-bold">{totals.totalCards} cards · ~{fmt(Math.round(totals.totalEstUsd))} est.</p>
+        <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>Estimated raw NM · re-pricing: {repricing.rawRepricedRows} of {repricing.rawTotalRows} rows re-priced since the Oct 15, 2026 baseline{repricing.rawBaselineRows > 0 ? <> — {repricing.rawBaselineRows} still on Oct 15 values</> : " — complete"} · latest valuation {totals.valuedAsOf} — binder estimates priced from PriceCharting / TCGplayer only (PriceCharting ungraded for the exact printing first, TCGplayer Near Mint market when PriceCharting lacks it), re-priced on the daily refresh (grade candidates + top rows every run, full binder roughly weekly). This total is the same live raw figure Home adds to the graded official for the Total Collection Value; the graded official itself stays comp-based and excludes raw.</p>
+      </div>
+
+      {/* Controls: search on its own line; the labeled filters +
+          sort + Grade candidates lens on the row beneath — the same
+          labeled-filter discipline as Graded. */}
+      <div className="mt-4">
+        <input aria-label="Search raw cards" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, set, section…" className="w-full rounded-full px-4 py-2 text-sm outline-none" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }} />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <select aria-label="Filter raw cards by binder" value={binderFilter} onChange={e => setBinderFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Binder: All</option><option value="1">Binder: 1</option><option value="2">Binder: 2</option></select>
+          <select aria-label="Filter raw cards by advisor call" value={callFilter} onChange={e => setCallFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Call: All</option><option value="HOLD">Call: HOLD</option><option value="SELL">Call: SELL</option><option value="TRIM">Call: TRIM</option><option value="WATCH">Call: WATCH</option></select>
+          <select aria-label="Sort raw cards" value={sort} onChange={e => setSort(e.target.value as "value" | "valueAsc" | "name")} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="value">Sort: Value ↓</option><option value="valueAsc">Sort: Value ↑</option><option value="name">Sort: Name A–Z</option></select>
+          <button type="button" aria-pressed={candidatesOnly} aria-label="Grade candidates lens — only raw cards worth at least 20 dollars per copy" onClick={() => setCandidatesOnly(!candidatesOnly)} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={candidatesOnly ? { background: "var(--accent)", color: "#1a0b36", border: "1px solid var(--accent)" } : { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>Grade candidates ≥ $20{totals.candidatesCount > 0 ? ` (${totals.candidatesCount})` : ""}</button>
+          <span className="text-xs" style={{ color: "var(--dim)" }}>{visible.length} of {counted.length} rows shown</span>
+        </div>
+      </div>
+
+      {/* ONE FLAT LIST — the graded row component geometry, verbatim:
+          thumbnail slot, name + meta, the rigid .grade-pill-grid
+          (RAW chip in the fixed grade box, rubric call in the fixed
+          pill box), the fixed 144px trend slot, value right. */}
+      <div className="mt-3 quiet-panel overflow-hidden">
+        {visible.map((c, idx) => (
+          <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-label={`Open raw detail page for ${c.name} — ${c.printing}, estimated ${fmt(c.estValueUsd)} per copy`} className="zebra-row w-full text-left px-4 py-3 flex items-center gap-3 slab-hover" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: idx % 2 === 1 ? "var(--row-zebra)" : "transparent" }}>
+            <span className="shrink-0 rounded overflow-hidden flex items-center justify-center" style={{ width: 30, height: 41, border: "1px solid var(--hairline)", background: "var(--surface-alt)" }}>
+              {c.imageUrl && <img src={c.imageUrl} alt="" loading="lazy" onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} style={{ width: 30, height: 41, objectFit: "cover" }} />}
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="font-semibold flex items-center gap-1.5 min-w-0"><span className="truncate">{c.name}</span>
+                {c.quantity > 1 && <span className="num text-xs font-bold px-1.5 py-0.5 rounded shrink-0" style={{ background: "var(--surface-alt)", color: "var(--dim)" }}>×{c.quantity}</span>}
+              </span>
+              <span className="block text-xs truncate" style={{ color: "var(--dim)" }}>{c.printing} · {rawSectionLabel(c.section)}{c.variantFlag ? " · Verify variant" : ""}</span>
+            </span>
+            <span className="grade-pill-grid">
+              <span className="grade-chip-box whitespace-nowrap text-[11px] font-bold px-2 py-1 rounded-full" style={{ background: "var(--surface-alt)" }}>{c.status === "sent_to_grading" ? "GRADING" : "RAW"}</span>
+              <span title={c.advisorCall} className="call-pill-box whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: callColor(c.advisorCall), color: "var(--ink-on-fill)" }}>{pillCall(c.advisorCall)}</span>
+            </span>
+            <span className="hidden md:flex items-center gap-2 shrink-0 w-[144px] justify-end"><span className="num text-xs" style={{ color: "var(--dim)" }}>{c.quantity > 1 ? `${fmt(c.estValueUsd)} ea` : ""}</span></span>
+            <span className="num font-bold w-20 text-right">{fmt(c.lineValueUsd)}</span>
+          </button>
+        ))}
+        {visible.length === 0 && <p className="text-sm py-8 text-center" style={{ color: "var(--dim)" }}>No raw cards match those controls.</p>}
+      </div>
+
+      {history.length > 0 && (
+        <section aria-label="Raw history — graduated, sold and traded raw cards" className="mt-6">
+          <h3 className="quiet-panel font-display text-base font-bold inline-block px-4 py-2">Raw history — no longer in the binders</h3>
+          <div className="mt-2 quiet-panel overflow-hidden">
+            {history.map((c, idx) => (
+              <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-label={`Open raw detail page for ${c.name} — ${RAW_STATUS_LABEL[c.status] ?? c.status}`} className="zebra-row w-full text-left px-4 py-2.5 flex flex-wrap justify-between gap-2 text-sm" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: "transparent" }}>
+                <span><strong>{c.name}</strong> <span style={{ color: "var(--dim)" }}>· {c.printing}</span></span>
+                <span className="font-semibold shrink-0" style={{ color: "var(--accent-ink)" }}>{c.status === "graduated" ? `Graduated${c.graduatedCert ? ` — cert ${c.graduatedCert}` : ""}` : (RAW_STATUS_LABEL[c.status] ?? c.status)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* ——— RAW DETAIL PAGE — the graded detail template, honest to raw
+   evidence: Back (exact origin restore), title block with the EST.
+   value in the right rail under the call pill, Decision (rubric
+   call + the factors that produced it), Cost basis (the same
+   no-cost-on-file state as graded), the lifecycle panel (moved
+   here from the list), the variant panel when flagged, and the
+   estimate-basis line, and (Oct 20, 2026) a Forecast panel on a
+   RAW basis below the grid — ranges from raw sold comps + raw price
+   history only, or the honest insufficient-signal state. No graded
+   market-signals panel: no graded comps are ever attached to raw
+   rows. ——— */
+function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduate, forecast, pricePoints, rawSales }: {
+  card: RawCardT; busy: boolean; error: string | null;
+  backRef: RefObject<HTMLButtonElement | null>;
+  onBack: () => void;
+  onStatus: (id: number, action: RawStatusAction) => void;
+  onGraduate: (id: number, grader: string, grade: string, cert: string) => void;
+  forecast?: RawForecastT; pricePoints?: RawPointT[]; rawSales?: RawSaleT[];
+}) {
+  const [showGraduate, setShowGraduate] = useState(false);
+  const btnCls = "touch-target rounded-full px-3 py-1.5 text-[11px] font-bold disabled:opacity-50";
+  const btnStyle: CSSProperties = { border: "1px solid var(--border)", color: "var(--dim)", background: "transparent" };
+  return (
+    <section aria-label={`Raw card detail page — ${card.name}`} className="card-detail-page">
+      <div className="flex items-center">
+        <button ref={backRef} onClick={onBack} aria-label={`Back — return to the view you came from, leaving ${card.name} raw detail`} className="back-link touch-target inline-flex items-center gap-1.5 px-2 py-2 -ml-2 text-sm font-bold" style={{ minHeight: 44 }}>← Back</button>
+      </div>
+      {/* Title block = page header, graded geometry: name + meta in
+          the left column; RIGHT RAIL = call pill on top, EST. value
+          directly under it, labelled as an estimate. */}
+      <div className="mt-6 sm:mt-8 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="kicker" style={{ color: "var(--accent-ink)" }}>Raw · Ungraded · Binder {card.binder}</p>
+          <h3 className="font-display text-3xl font-bold mt-1.5">{card.name}</h3>
+          <p className="text-sm" style={{ color: "var(--dim)" }}>{card.printing} · {rawSectionLabel(card.section)} · {card.language} · {card.rarity}{card.quantity > 1 ? ` · ×${card.quantity} copies` : ""}</p>
+        </div>
+        <div className="shrink-0 flex flex-col items-end">
+          <span title={card.advisorCall} className="shrink-0 whitespace-nowrap text-center text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: callColor(card.advisorCall), color: "var(--ink-on-fill)", width: 104 }}>{pillCall(card.advisorCall)}</span>
+          <p className="num font-display text-3xl sm:text-4xl font-black mt-2.5 text-right">{fmt(card.estValueUsd)}</p>
+          <p className="text-[11px] text-right" style={{ color: "var(--dim)" }}>est. raw NM{card.quantity > 1 ? ` per copy · ${fmt(card.lineValueUsd)} for ${card.quantity}` : ""}</p>
+        </div>
+      </div>
+      <div className="mt-4 grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)] items-start">
+        <div>
+          {card.imageUrl
+            ? <img src={card.imageUrl} alt={`Card art for ${card.name} — ${card.printing}`} loading="lazy" onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} className="w-full rounded-xl" style={{ border: "1px solid var(--hairline)" }} />
+            : <div className="w-full rounded-xl flex items-center justify-center px-4 text-center" style={{ border: "1px solid var(--hairline)", background: "var(--surface-2)", aspectRatio: "3 / 4" }}><p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>No card art resolved for this printing — the valuation record carries no set-code identity to match against.</p></div>}
+          <div className="mt-4 grid gap-2.5 text-sm">
+            <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Estimated value</p><p className="num text-xl font-bold mt-1">{fmt(card.estValueUsd)} <span className="text-xs font-semibold" style={{ color: "var(--dim)" }}>per copy · raw NM</span></p><p className="text-[11px]" style={{ color: "var(--dim)" }}>Binder estimate — not a verified comp</p></div>
+            <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Held</p><p className="num text-xl font-bold mt-1">{card.quantity} {card.quantity === 1 ? "copy" : "copies"} · {fmt(card.lineValueUsd)}</p><p className="text-[11px]" style={{ color: "var(--dim)" }}>Status: {RAW_STATUS_LABEL[card.status] ?? card.status}{card.status === "graduated" && card.graduatedCert ? ` — cert ${card.graduatedCert}` : ""}</p></div>
+            <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Valued</p><p className="num text-xl font-bold mt-1">{rawValuedLabel(card.valuedAsOf)}</p><p className="text-[11px]" style={{ color: "var(--dim)" }}>{card.source}</p></div>
+          </div>
+        </div>
+        <div className="min-w-0">
+          {/* Decision — the rubric call + the exact factors that
+              produced it (server-side rawAdvisor), as pros/cons. */}
+          <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Decision for ${card.name}: ${card.advisorCall} — rubric factors`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="kicker" style={{ color: "var(--faint)" }}>Decision</p>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: callColor(card.advisorCall), color: "var(--ink-on-fill)" }}>{card.advisorCall}</span>
+            </div>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider" style={{ color: "var(--hold)" }}>▲ Pros — for the call</p>
+                <ul className="mt-1.5 grid gap-1 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>{card.callPros.map(pt => <li key={pt}>• {pt}</li>)}</ul>
+              </div>
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider" style={{ color: "var(--sell)" }}>▼ Cons — risks &amp; counterpoints</p>
+                <ul className="mt-1.5 grid gap-1 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>{card.callCons.map(pt => <li key={pt}>• {pt}</li>)}</ul>
+              </div>
+            </div>
+            <p className="mt-3 text-xs" style={{ color: "var(--faint)" }}>Call from the raw rubric over this row&apos;s own data — estimate, quantity, grade-candidate line, variant flag, valuation notes. No market signals are attached to raw rows.</p>
+          </div>
+          {/* Cost basis — the same honest empty state as graded: no
+              cost is recorded for raw binder cards, so no P&L is
+              computed or implied. */}
+          <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Cost basis for ${card.name}`}>
+            <p className="kicker" style={{ color: "var(--faint)" }}>Cost basis</p>
+            <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--dim)" }}><strong style={{ color: "var(--text)" }}>No cost on file.</strong> Unrealized P&amp;L can&apos;t be computed for this card until a cost is recorded — nothing is estimated or back-filled.</p>
+          </div>
+          {/* Lifecycle — moved here from the raw list (owner, Oct 15). */}
+          <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Lifecycle for ${card.name} — grading, sold, traded`}>
+            <p className="kicker" style={{ color: "var(--faint)" }}>Lifecycle</p>
+            <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>Status: <strong style={{ color: "var(--text)" }}>{RAW_STATUS_LABEL[card.status] ?? card.status}</strong>{card.status === "graduated" && card.graduatedCert ? <> — graduated into the graded Collection, cert <span className="num">{card.graduatedCert}</span></> : ""}</p>
+            {error && <p className="mt-2 rounded-xl px-3 py-2 text-sm" role="alert" style={{ background: "var(--surface-2)", border: "1px solid var(--sell)", color: "var(--sell)" }}>{error}</p>}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {card.status === "in_binder" && <>
+                <button type="button" disabled={busy} onClick={() => onStatus(card.id, "sent_to_grading")} aria-label={`Mark ${card.name} as sent to grading`} className={btnCls} style={btnStyle}>Sent to grading</button>
+                <button type="button" disabled={busy} onClick={() => onStatus(card.id, "sold")} aria-label={`Mark ${card.name} as sold`} className={btnCls} style={btnStyle}>Mark sold</button>
+                <button type="button" disabled={busy} onClick={() => onStatus(card.id, "traded")} aria-label={`Mark ${card.name} as traded away`} className={btnCls} style={btnStyle}>Traded away</button>
+              </>}
+              {card.status === "sent_to_grading" && <>
+                <button type="button" disabled={busy} onClick={() => setShowGraduate(v => !v)} aria-expanded={showGraduate} aria-label={`Graduate ${card.name} — enter its grading result`} className={btnCls} style={{ ...btnStyle, color: "var(--accent-ink)", borderColor: "var(--accent)" }}>Graduate…</button>
+                <button type="button" disabled={busy} onClick={() => onStatus(card.id, "return_to_binder")} aria-label={`Return ${card.name} to the binder without graduating`} className={btnCls} style={btnStyle}>Back in binder</button>
+                <button type="button" disabled={busy} onClick={() => onStatus(card.id, "sold")} aria-label={`Mark ${card.name} as sold`} className={btnCls} style={btnStyle}>Mark sold</button>
+                <button type="button" disabled={busy} onClick={() => onStatus(card.id, "traded")} aria-label={`Mark ${card.name} as traded away`} className={btnCls} style={btnStyle}>Traded away</button>
+              </>}
+            </div>
+            {showGraduate && card.status === "sent_to_grading" && <RawGraduateForm card={card} busy={busy} onCancel={() => setShowGraduate(false)} onGraduate={(id, grader, grade, cert) => { onGraduate(id, grader, grade, cert); setShowGraduate(false); }} />}
+          </div>
+          {card.variantFlag && (
+            <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Variant question for ${card.name}`} style={{ borderColor: "rgba(217,164,65,0.4)" }}>
+              <p className="kicker" style={{ color: "var(--faint)" }}>Verify variant</p>
+              <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>{card.valueNote || "A variant question is open on this printing — it is priced as the cheaper variant until the copy in the binder is checked."}</p>
+            </div>
+          )}
+          <p className="mt-4 text-xs leading-relaxed px-1" style={{ color: "var(--faint)" }}>Estimate basis — valued {rawValuedLabel(card.valuedAsOf)} · {card.source} · raw NM assumption. Estimates from PriceCharting / TCGplayer raw pricing only, not verified graded comps: this row never enters the graded official, graded forecasts or graded P&amp;L. It counts in the combined Total Collection Value on Home as est. raw NM.</p>
+        </div>
+      </div>
+      {/* ——— FORECAST — RAW BASIS (Oct 20, 2026) — same template
+             position as the graded detail's Forecast block (first
+             full-width panel below the two-column zone): 30/90/180-day
+             ranges + confidence from RAW sold comps and this row's
+             raw price history ONLY — never graded sales or graded
+             comps of the same card. Without enough raw signal the
+             honest insufficient state renders — no invented range. */}
+      <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Forecast for ${card.name} — raw basis value ranges`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="kicker" style={{ color: "var(--faint)" }}>🔮 Forecast — raw basis ranges</p>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ border: "1px solid var(--hairline)", color: "var(--dim)" }}>Model fc-v1-raw · raw basis</span>
+        </div>
+        {forecast && forecast.state === "open" ? (
+          <div className="mt-3 grid gap-2">
+            {forecast.horizons.map(h => (
+              <div key={h.horizonDays} className="rounded-xl px-3 py-2.5" style={{ background: "var(--surface-alt)" }}>
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <strong className="w-16 shrink-0">{h.horizonDays} days</strong>
+                  <span className="num font-bold">{fmt(h.rangeLow)} – {fmt(h.rangeHigh)}</span>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full" style={{ color: h.confidence === "A" ? "var(--hold)" : h.confidence === "B" ? "var(--accent-ink)" : "var(--dim)", border: `1px solid ${h.confidence === "A" ? "var(--hold)" : h.confidence === "B" ? "var(--accent-ink)" : "var(--dim)"}` }}>CONFIDENCE {h.confidence}</span>
+                </p>
+                <p className="text-xs mt-1" style={{ color: "var(--dim)" }}>{h.basisN} raw data points (raw sold comps + raw price history) · last {fmtFcDate(h.basisLastSale)} · liquidity {h.liquidity} · issued {fmtFcDate(h.issuedAt)} · per copy, raw basis</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--dim)" }}><strong style={{ color: "var(--text)" }}>Insufficient signal — raw basis.</strong> Not enough raw-market history to publish an honest range yet: a raw forecast needs at least 3 raw data points (raw sold comps and/or dated raw re-pricings) in the last 180 days, with the latest no more than 90 days old. The daily refresh is building that history now — the first refreshes establish baselines and forecasts light up as it accrues. Graded sales of this card are never used here.</p>
+        )}
+        <p className="mt-3 text-xs" style={{ color: "var(--faint)" }}>Ranges from raw sold comps + raw price history only — scenarios, not predictions. Graded at horizon against this row&apos;s raw estimate, same as the graded engine.</p>
+      </div>
+      {/* ——— RAW PRICE HISTORY — every dated re-pricing point on
+             file for this row, newest first: the Oct 15, 2026
+             valuation baseline plus one point per refresh
+             revaluation, each labeled with its raw-market source. */}
+      {pricePoints && pricePoints.length > 0 && (
+        <div className="quiet-panel mt-4 p-4 sm:p-5">
+          <p className="kicker" style={{ color: "var(--faint)" }}>Raw price history</p>
+          <div className="mt-1.5">
+            {[...pricePoints].sort((a, b) => b.recordedOn.localeCompare(a.recordedOn)).map((p, idx) => (
+              <p key={`${p.recordedOn}-${p.priceUsd}-${idx}`} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 text-sm" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)" }}>
+                <span className="w-24 shrink-0" style={{ color: "var(--dim)" }}>{p.recordedOn}</span>
+                <strong className="num w-20 shrink-0">{fmt(p.priceUsd)}</strong>
+                <span className="flex-1 min-w-[140px]" style={{ color: "var(--dim)" }}>{p.source} · per copy, est. raw NM</span>
+              </p>
+            ))}
+          </div>
+          {rawSales && rawSales.length > 0 && (
+            <p className="mt-2 text-xs" style={{ color: "var(--faint)" }}>{rawSales.filter(s => s.verified).length} verified raw sold comp{rawSales.filter(s => s.verified).length === 1 ? "" : "s"} on file for this printing — the raw forecast basis above.</p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1844,10 +2405,35 @@ export function App() {
   const addWatchMut = useMutation({ mutationFn: (args: { name: string; setName?: string; cardNumber?: string; intent?: "raw" | "graded"; gradeLabel?: string; maxBuyUsd?: number; referenceUsd?: number; referenceSource?: string }) => api.addWatchItem(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   const removeWatchMut = useMutation({ mutationFn: (args: { id: number }) => api.removeWatchItem(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   const dispositionMut = useMutation({ mutationFn: (args: { cert: string; disposition: "sold" | "traded"; salePriceUsd?: number; date?: string; note?: string }) => api.markCardDisposition(args), onSuccess: () => { qc.invalidateQueries({ queryKey: ["portfolio"] }); setSelectedCert(null); } });
+  /* ——— Raw / Ungraded (Oct 15, 2026): the Collection mode toggle
+     state lives beside the other Collection state and is never reset
+     by navigation, so it persists for the session and restores with
+     Back exactly like the graded filters do. ——— */
+  const [collectionMode, setCollectionMode] = useState<"graded" | "raw">("graded");
+  const [rawSearch, setRawSearch] = useState("");
+  const [rawSort, setRawSort] = useState<"value" | "valueAsc" | "name">("value");
+  const [rawCandidatesOnly, setRawCandidatesOnly] = useState(false);
+  const [rawBinderFilter, setRawBinderFilter] = useState("All");
+  const [rawCallFilter, setRawCallFilter] = useState("All");
+  /* Raw DETAIL PAGE state (Oct 15, 2026): a raw row's detail page
+     shares the graded detail's navigation contract — openRawDetail
+     captures the exact origin through the same helper openCardDetail
+     uses, entry anchors at the top, and Back restores the origin
+     (including the Collection mode toggle + scroll). */
+  const [selectedRawId, setSelectedRawId] = useState<number | null>(null);
+  const [rawActionError, setRawActionError] = useState<string | null>(null);
+  const rawStatusMut = useMutation({ mutationFn: (args: { id: number; action: RawStatusAction }) => api.updateRawCardStatus(args), onSuccess: (res) => { setRawActionError(res.ok ? null : (res.error ?? "That change could not be saved.")); qc.invalidateQueries({ queryKey: ["portfolio"] }); } });
+  const rawGraduateMut = useMutation({ mutationFn: (args: { id: number; grader: "PSA" | "CGC" | "BGS" | "SGC"; grade: string; cert: string }) => api.graduateRawCard(args), onSuccess: (res) => { setRawActionError(res.ok ? null : (res.error ?? "Graduation could not be saved.")); qc.invalidateQueries({ queryKey: ["portfolio"] }); } });
   const [showAddWatch, setShowAddWatch] = useState(false);
   const [setupScoutId, setSetupScoutId] = useState<string | null>(null);
   const [ledgerScoutId, setLedgerScoutId] = useState<string | null>(null);
-  const scoutConfigMut = useMutation({ mutationFn: (args: { scoutId: string; isActive?: boolean; focusGroups?: string[]; ceilingUsd?: number | null; tier1DiscountPct?: number | null; marketplaces?: string }) => api.updateScoutConfig(args), onSuccess: () => { qc.invalidateQueries({ queryKey: ["portfolio"] }); setSetupScoutId(null); } });
+  const scoutConfigMut = useMutation({ mutationFn: (args: { scoutId: string } & Partial<ScoutCfgFull>) => api.updateScoutConfig(args), onSuccess: () => { qc.invalidateQueries({ queryKey: ["portfolio"] }); setSetupScoutId(null); setApplyDraft(null); } });
+  /* Suggested hunts (Oct 15, 2026): Apply opens the chosen scout's
+     form prefilled from the suggestion — the owner still presses
+     Save. Dismiss persists the signature under the PASS rule. */
+  const [applyDraft, setApplyDraft] = useState<{ scoutId: string; nonce: number; cfg: ScoutCfgFull } | null>(null);
+  const [applyPickFor, setApplyPickFor] = useState<string | null>(null);
+  const dismissSuggestionMut = useMutation({ mutationFn: (args: { signature: string }) => api.dismissSuggestion(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   const passDealMut = useMutation({
     mutationFn: (args: { id: number }) => api.passDeal(args),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }),
@@ -1916,12 +2502,15 @@ export function App() {
   const [stripHidden, setStripHidden] = useState(false);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const detailBackRef = useRef<HTMLButtonElement | null>(null);
+  const rawBackRef = useRef<HTMLButtonElement | null>(null);
   type DetailOrigin = { group: NavGroupId; sub: NavSubId | null; show: boolean; hub: string; scrollY: number; scrollers: { el: HTMLElement; top: number }[] };
   const detailOriginRef = useRef<DetailOrigin | null>(null);
   const lastFocusRef = useRef<Element | null>(null);
   const stripScrollRef = useRef({ lastY: 0, down: 0, up: 0 });
   const selectedCertRef = useRef<string | null>(null);
   useEffect(() => { selectedCertRef.current = selectedCert; if (selectedCert != null) setStripHidden(false); }, [selectedCert]);
+  const selectedRawIdRef = useRef<number | null>(null);
+  useEffect(() => { selectedRawIdRef.current = selectedRawId; if (selectedRawId != null) setStripHidden(false); }, [selectedRawId]);
   useEffect(() => {
     const TOP_ZONE = 140; const HIDE_AFTER = 12; const SHOW_AFTER = 6;
     const onScroll = (e: Event) => {
@@ -1938,7 +2527,7 @@ export function App() {
       const dy = y - st.lastY; st.lastY = y;
       const el = stripRef.current;
       const focusInside = !!el && !!document.activeElement && el.contains(document.activeElement);
-      if (y <= TOP_ZONE || selectedCertRef.current != null || focusInside) { st.down = 0; st.up = 0; setStripHidden(false); return; }
+      if (y <= TOP_ZONE || selectedCertRef.current != null || selectedRawIdRef.current != null || focusInside) { st.down = 0; st.up = 0; setStripHidden(false); return; }
       if (dy > 0) { st.down += dy; st.up = 0; if (st.down >= HIDE_AFTER) setStripHidden(true); }
       else if (dy < 0) { st.up += -dy; st.down = 0; if (st.up >= SHOW_AFTER) setStripHidden(false); }
     };
@@ -1957,13 +2546,21 @@ export function App() {
      Focus lands on the ← Back button. ← Back (closeDetail) restores
      the origin view, scroll position and invoking control's focus —
      the origin's saved scroll is bypassed only on the way IN. */
-  const detailPageOpen = selectedCert != null;
+  const detailPageOpen = selectedCert != null || selectedRawId != null;
   useEffect(() => {
     if (selectedCert == null) return;
     const cancelAnchor = anchorTopWithSettle();
     const tf = setTimeout(() => { detailBackRef.current?.focus({ preventScroll: true }); }, 40);
     return () => { cancelAnchor(); clearTimeout(tf); };
   }, [selectedCert]);
+  /* Raw detail entry — same contract as the graded detail: anchor
+     at the top through settle, focus lands on ← Back. */
+  useEffect(() => {
+    if (selectedRawId == null) return;
+    const cancelAnchor = anchorTopWithSettle();
+    const tf = setTimeout(() => { rawBackRef.current?.focus({ preventScroll: true }); }, 40);
+    return () => { cancelAnchor(); clearTimeout(tf); };
+  }, [selectedRawId]);
   const [heatmapMode, setHeatmapMode] = useState<"portfolio" | "watchlist">("portfolio");
   const [flashWatchId, setFlashWatchId] = useState<number | null>(null);
   const [v2Tab, setV2Tab] = useState<string>("none");
@@ -2110,6 +2707,7 @@ export function App() {
     /* Any top-level navigation exits the card detail page (it is a view
        state, not an overlay) and discards the saved Back origin. */
     setSelectedCert(null);
+    setSelectedRawId(null);
     detailOriginRef.current = null;
     const s = sub !== undefined ? sub : NAV_DEFAULT_SUB[group];
     setShowOpen(false);
@@ -2158,6 +2756,7 @@ export function App() {
   };
   const openShowMode = () => {
     setSelectedCert(null);
+    setSelectedRawId(null);
     detailOriginRef.current = null;
     setLauncherGroup(null);
     setShowOpen(true);
@@ -2175,36 +2774,34 @@ export function App() {
      where they came from. Switching cards INSIDE the page (sibling
      copies) keeps the original origin. Filters are component state
      throughout and are never reset by either direction. */
-  const openCardDetail = (cert: string) => {
-    setLauncherGroup(null);
-    if (selectedCertRef.current == null) {
-      // Capture EVERY scroller's position, not just the window's:
-      // in the mobile embed the page scroll lives in a wrapper
-      // column, and the detail entry resets them all to the top —
-      // Back must restore them all, exactly (owner, Oct 14).
-      const scrollers: { el: HTMLElement; top: number }[] = [];
-      document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
-        if (el.scrollTop > 0 && !el.classList.contains("table-scroll")) {
-          const oy = window.getComputedStyle(el).overflowY;
-          if (oy === "auto" || oy === "scroll") scrollers.push({ el, top: el.scrollTop });
-        }
-      });
-      detailOriginRef.current = {
-        group: navGroup,
-        sub: navSub,
-        show: showOpen,
-        hub: v2Tab,
-        scrollY: Math.max(0, window.scrollY || document.documentElement?.scrollTop || document.body?.scrollTop || 0),
-        scrollers,
-      };
-      lastFocusRef.current = document.activeElement;
-    }
-    setSelectedCert(cert);
+  /* Shared origin capture/restore for BOTH detail pages (graded
+     cert + raw id): the first open from a list/search surface
+     captures the exact origin; either page's ← Back restores it. */
+  const captureDetailOrigin = () => {
+    // Capture EVERY scroller's position, not just the window's:
+    // in the mobile embed the page scroll lives in a wrapper
+    // column, and the detail entry resets them all to the top —
+    // Back must restore them all, exactly (owner, Oct 14).
+    const scrollers: { el: HTMLElement; top: number }[] = [];
+    document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
+      if (el.scrollTop > 0 && !el.classList.contains("table-scroll")) {
+        const oy = window.getComputedStyle(el).overflowY;
+        if (oy === "auto" || oy === "scroll") scrollers.push({ el, top: el.scrollTop });
+      }
+    });
+    detailOriginRef.current = {
+      group: navGroup,
+      sub: navSub,
+      show: showOpen,
+      hub: v2Tab,
+      scrollY: Math.max(0, window.scrollY || document.documentElement?.scrollTop || document.body?.scrollTop || 0),
+      scrollers,
+    };
+    lastFocusRef.current = document.activeElement;
   };
-  const closeDetail = () => {
+  const restoreDetailOrigin = () => {
     const o = detailOriginRef.current;
     detailOriginRef.current = null;
-    setSelectedCert(null);
     if (o) {
       setShowOpen(o.show);
       setNavGroup(o.group);
@@ -2224,6 +2821,26 @@ export function App() {
       const prev = lastFocusRef.current as HTMLElement | null;
       if (prev && document.contains(prev) && typeof prev.focus === "function") prev.focus({ preventScroll: true });
     }, 80);
+  };
+  const openCardDetail = (cert: string) => {
+    setLauncherGroup(null);
+    if (selectedCertRef.current == null && selectedRawIdRef.current == null) captureDetailOrigin();
+    setSelectedRawId(null);
+    setSelectedCert(cert);
+  };
+  const closeDetail = () => {
+    setSelectedCert(null);
+    restoreDetailOrigin();
+  };
+  const openRawDetail = (id: number) => {
+    setLauncherGroup(null);
+    if (selectedCertRef.current == null && selectedRawIdRef.current == null) captureDetailOrigin();
+    setSelectedCert(null);
+    setSelectedRawId(id);
+  };
+  const closeRawDetail = () => {
+    setSelectedRawId(null);
+    restoreDetailOrigin();
   };
   /* Section visibility gate for the non-hub sections, driven by the
      grouped-nav state (hub sections fold via .v2-hub CSS + v2Tab). */
@@ -2303,7 +2920,9 @@ export function App() {
   const isPassed = (w: WatchItem) => ["pass", "passed", "hidden"].includes(w.status.trim().toLowerCase());
   const watchItems = useMemo(() => (data?.watchlist ?? []).filter(w => w.kind === "watch" && !isPassed(w)), [data]);
   const vintageItems = useMemo(() => (data?.watchlist ?? []).filter(w => w.kind === "vintage" && !isPassed(w)), [data]);
-  const wcItems = useMemo(() => (data?.watchlist ?? []).filter(w => w.kind === "wc" && !isPassed(w)), [data]);
+  /* WC group REMOVED (Oct 21, 2026 — owner correction): there is no
+     kind="wc" section anymore. The silver-border mid-era theme item
+     is kind "vintage" and renders in the mid-era & vintage section. */
   const vendingItems = useMemo(() => (data?.watchlist ?? []).filter(w => w.kind === "vending" && !isPassed(w)), [data]);
   const warningItems = useMemo(() => (data?.watchlist ?? []).filter(w => w.kind === "warning" && !isPassed(w)), [data]);
   const avoidItems = useMemo(() => (data?.watchlist ?? []).filter(w => w.kind === "avoid" && !isPassed(w)), [data]);
@@ -2434,6 +3053,7 @@ export function App() {
   }, [active, search, graderFilter, eraFilter, callFilter, sortKey]);
 
   const selected: Card | undefined = active.find(c => c.cert === selectedCert);
+  const selectedRaw: RawCardT | undefined = selectedRawId != null ? (data?.rawCards ?? []).find(r => r.id === selectedRawId) : undefined;
   const selectedSales = useMemo(() => (data?.sales ?? []).filter(s => s.cardCert === selectedCert), [data, selectedCert]);
   const verifiedSales = useMemo(() => selectedSales.filter(s => s.verified), [selectedSales]);
   /* Unverified sales render inside the single Recent sales list,
@@ -2460,17 +3080,18 @@ export function App() {
     return { name, sub: ERA_SUB[name] ?? "", value: Math.round(value), count: cardsInEra.length, share: base > 0 ? Math.round((value / base) * 1000) / 10 : 0 };
   }), [active, base]);
 
-  const snapshotData = useMemo(() => (data?.snapshots ?? []).map(s => ({ date: s.snapshotDate, total: s.totalUsd })), [data]);
+  const snapshotData = useMemo(() => (data?.snapshots ?? []).map(s => ({ date: s.snapshotDate, total: s.totalUsd, combined: s.combinedUsd })), [data]);
 
   /* ——— V2 computed ——— */
   const v2 = data?.v2;
   /* Deal alerts with PicClick removed — the alert count and list both
      derive from this filtered set. Closed-auction guard (Oct 12, 2026):
      an auction-ending alert whose auction has closed NEVER renders on
-     Home again — the server retires closed auction alerts to status
-     'resolved_closed' and excludes them from the payload; this client
-     filter is the second lock, so a stale row can never present a
-     closed lot as a live alert. */
+     Home again — the server retires the Fanatics Giratina alert to
+     status 'resolved_closed' (ensureClosedAuctionAlerts) and excludes
+     it from the payload; this client check is the second lock, keyed
+     to the same close instant the Giratina detail panel uses, so a
+     stale row can never present a closed lot as a live alert. */
   const visibleAlerts = useMemo(() => (v2?.alerts ?? []).filter(a => {
     if (isPicClickUrl(a.listingUrl)) return false;
     if (a.status === "resolved_closed") return false;
@@ -2725,7 +3346,7 @@ export function App() {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <div className="order-1 flex items-center gap-2.5 shrink-0 min-w-0">
                 <PixelSlabLogo size={34} />
-                <p className="font-display font-semibold text-[17px] leading-none whitespace-nowrap" style={{ color: "var(--text)" }}>The Graded Vault</p>
+                <p className="font-display font-semibold text-[17px] leading-none whitespace-nowrap" style={{ color: "var(--text)" }}>the owner&rsquo;s Graded Vault</p>
               </div>
               <nav ref={surfaceNavRef} aria-label="Main navigation — groups" onKeyDown={onSurfaceNavKey} className="order-3 w-full min-w-0 lg:order-2 lg:w-auto lg:flex-1">
                 <ul className="flex items-center gap-1.5 justify-center overflow-visible pb-0">
@@ -2919,7 +3540,7 @@ export function App() {
               </div>
             ); })()}
             {/* ——— COST BASIS (Remedies pass 1 — audit remedy P0-3) —
-                   what the owner paid for this card, its current official
+                   what was paid for this card, its current official
                    value, and the unrealized P&L between them. Sits
                    directly under the Decision block; editing lives
                    inside the block. Collection rows stay clean. ——— */}
@@ -2958,7 +3579,7 @@ export function App() {
                     {pop && (
                       <p className="rounded-xl px-3 py-2 leading-relaxed" style={{ background: pop.alert ? "rgba(224,90,58,0.10)" : "var(--surface-alt)", border: pop.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
                         <strong>Pop dilution:</strong>
-                        <span className="num block mt-1">pop {pop.popTotal.toLocaleString()}{pop.popGrade != null && pop.popGrade !== pop.popTotal ? ` (grade pop ${pop.popGrade.toLocaleString()})` : ""}</span>
+                        <span className="num block mt-1">pop {pop.popTotal.toLocaleString()}{pop.popGrade != null ? ` (grade pop ${pop.popGrade.toLocaleString()})` : ""}</span>
                         <span className="block" style={{ color: "var(--dim)" }}>{pop.velocityPct == null ? "Velocity: baseline only — first refresh comparison pending" : `Velocity: ${pop.velocityPct > 0 ? "+" : ""}${pop.velocityPct}%`}{pop.alert ? " · ⚠ ALERT — scarcity eroding" : ""} · recorded {pop.recordedAt}</span>
                       </p>
                     )}
@@ -3001,7 +3622,7 @@ export function App() {
               return (
                 <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Forecast for ${selected.name} — value ranges from verified sales only`}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="kicker" style={{ color: "var(--faint)" }}>🔮 Forecast — verified-sales ranges <span className="ml-1 px-1.5 py-0.5 rounded-full" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>SAMPLE DATA — DEMO</span></p>
+                    <p className="kicker" style={{ color: "var(--faint)" }}>🔮 Forecast — verified-sales ranges</p>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ border: "1px solid var(--hairline)", color: "var(--dim)" }}>Model fc-v1</span>
                   </div>
                   {fc.state === "open" && (
@@ -3037,7 +3658,7 @@ export function App() {
                    verified sale of this card/grade plots as a
                    gold-diamond point labelled "sibling cert". Fewer
                    than 2 comp points → NO chart, just the quiet
-                   not-enough line (a single point keeps its richer
+                   not-enough line (Magikarp keeps its richer
                    single-point note below). ——— */}
             {(() => {
               const compSales = selectedSales.filter(isVerifiedCompSale).slice().sort((a, b) => a.saleDate.localeCompare(b.saleDate));
@@ -3076,12 +3697,7 @@ export function App() {
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
-                      {siblingPoint && <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>◆ {siblingPoint.label} — sibling cert {siblingPoint.siblingCert} · {fmt(siblingPoint.price)}: a verified sale of this card/grade — a different copy of the same card.</p>}
-                    </div>
-                  ) : points.length === 1 ? (
-                    <div className="quiet-panel mt-4 p-4 flex items-start gap-3">
-                      <span className="mt-1 w-3 h-3 rounded-full shrink-0" style={{ background: "var(--teal)", boxShadow: "0 0 0 4px rgba(53,181,165,0.18)" }} aria-hidden />
-                      <p className="text-sm leading-relaxed" style={{ color: "var(--dim)" }}><strong style={{ color: "var(--text)" }}>{selected.name} — {selected.grader} {selected.grade}: single verified sale, {fmt(points[0]!.price)} ({points[0]!.label}).</strong> One dated point in evidence{selected.checkedUsd != null ? ` (checked value ${fmt(selected.checkedUsd)})` : ""} — a trend line needs two points, so this stays a single marker in this card&apos;s detail rather than an invented slope.</p>
+                      {siblingPoint && <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>◆ {siblingPoint.label} — sibling cert {siblingPoint.siblingCert} · {fmt(siblingPoint.price)}: a verified sale of this card/grade, not the owner&apos;s copy.</p>}
                     </div>
                   ) : (
                     <div className="quiet-panel mt-4 px-4 py-3">
@@ -3091,19 +3707,18 @@ export function App() {
                 </>
               );
             })()}
-            {/* The "Provenance / acquisition" blocks (the Gengar Prime
-                trade, on Giratina + Ditto) are REMOVED from the detail
+            {/* The "Provenance / acquisition" blocks (a past trade) are REMOVED from the detail
                 page (owner, Oct 13) — UI only: the acquisition facts
                 stay in the cards' notes/data and the project record. */}
             {/* BOTH standalone prose blocks REMOVED (owner, Oct 13):
                 (1) the "Population: …" prose line — its data now
                 lives in the POPULATION tile in the value stack above
-                (this card's own numbers only; the Gengar Prime
+                (this card's own numbers only; a past-trade
                 comparison did not move). (2) the sibling-cert
                 provenance line — an orphan leftover of the removed
                 Lineage feature; the sale itself remains in
                 Recent sales + sales_evidence. Other cards' stored
-                notes still render below as before; this card's stored
+                notes still render below as before; Giratina's stored
                 notes (the stale Oct 8 market-watch narrative with a
                 raw listing URL) do not render. Stored data untouched. */}
             {/* HISTORY / ORIGIN NOTE BLOCK REMOVED SITE-WIDE (owner,
@@ -3142,6 +3757,18 @@ export function App() {
             )}
 
           </section>        )}
+        {/* ——— RAW DETAIL PAGE — same slot in the page flow as the
+               graded detail: replaces the current view under the top
+               bar; Back restores the exact origin (mode toggle,
+               scroll, focus) via closeRawDetail. ——— */}
+        {selectedRaw && !selected && (
+          <RawDetailPage card={selectedRaw} busy={rawStatusMut.isPending || rawGraduateMut.isPending} error={rawActionError} backRef={rawBackRef} onBack={closeRawDetail}
+            onStatus={(id, action) => rawStatusMut.mutate({ id, action })}
+            onGraduate={(id, grader, grade, cert) => rawGraduateMut.mutate({ id, grader: grader as "PSA" | "CGC" | "BGS" | "SGC", grade, cert })}
+            forecast={(data?.rawForecasts ?? []).find(f => f.rawCardId === selectedRaw.id)}
+            pricePoints={(data?.rawPricePoints ?? []).filter(p => p.rawCardId === selectedRaw.id)}
+            rawSales={(data?.rawSales ?? []).filter(s => s.rawCardId === selectedRaw.id)} />
+        )}
         <div style={detailPageOpen ? { display: "none" } : undefined}>
 
         {/* ——— VALUE PROP — ONE merged card (Oct 9): the vault hero and
@@ -3188,6 +3815,43 @@ export function App() {
                   behind the "How values work" disclosure (the codebase's
                   <details> pattern, collapsed by default). */}
               <p className="mt-3 text-sm max-w-xl leading-relaxed" style={{ color: "var(--dim)" }}>Official value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> — comp-based, revalued on every refresh; every card floats to verified comps.</p>
+              {/* ——— TOTAL COLLECTION VALUE (Oct 20, 2026) ———
+                     graded official + raw estimated, composed in the
+                     open: the graded figure above stays the graded
+                     official exactly as always; this block ADDS the
+                     raw binders beside it, labeled est. raw NM, and
+                     shows the sum as the collection total. */}
+              <div className="mt-4 max-w-xl rounded-2xl p-4" role="group" aria-label={`Total collection value ${fmt(data.totals.combinedTotal)} — graded official ${fmt(base)} plus raw estimated ${fmt(data.totals.rawEstTotal)}`} style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
+                <p className="kicker" style={{ color: "var(--faint)" }}>Total collection value</p>
+                <p className="num font-display text-4xl font-black mt-1.5">{fmt(data.totals.combinedTotal)}</p>
+                <div className="mt-2.5 grid gap-1.5 text-sm">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span style={{ color: "var(--dim)" }}>Graded — comp-based official</span><strong className="num">{fmt(base)}</strong></p>
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span style={{ color: "var(--dim)" }}>Raw — est. raw NM ({data.rawTotals.totalCards} cards)</span><strong className="num">{fmt(data.totals.rawEstTotal)}</strong></p>
+                </div>
+                {/* ——— RE-PRICING STATUS (Oct 21, 2026 — owner: "Are
+                       you done re pricing both slabs and raw?") ———
+                       Completion counts computed server-side from each
+                       row's own check / valuation date, so this block
+                       answers the question from the data: graded keys
+                       on the latest check date, raw keys on rows whose
+                       valued date has moved off the Oct 15, 2026
+                       baseline. "In progress" is stated plainly until
+                       every row's date has moved — never implied done
+                       by a single max date. */}
+                {(() => {
+                  const rp = data.repricing;
+                  const gradedDone = rp.gradedTotal > 0 && rp.gradedCheckedLatest >= rp.gradedTotal;
+                  const rawDone = rp.rawTotalRows > 0 && rp.rawBaselineRows === 0;
+                  const dateLabel = (iso: string) => `${fmtFcDate(iso)}, ${iso.slice(0, 4)}`;
+                  return (
+                    <div className="mt-3 grid gap-1 text-xs leading-relaxed" role="group" aria-label={`Re-pricing status — graded: ${rp.gradedCheckedLatest} of ${rp.gradedTotal} slabs carry the latest check${rp.gradedLatestCheck ? ` (${dateLabel(rp.gradedLatestCheck)})` : ""}, ${gradedDone ? "complete" : "in progress"}. Raw: ${rp.rawRepricedRows} of ${rp.rawTotalRows} rows re-priced since the Oct 15, 2026 baseline, ${rp.rawBaselineRows} still on baseline values, ${rawDone ? "complete" : "in progress"}.`} style={{ borderTop: "1px solid var(--hairline)", paddingTop: 10 }}>
+                      <p style={{ color: "var(--dim)" }}>Graded re-pricing: <strong className="num" style={{ color: "var(--text)" }}>{rp.gradedCheckedLatest} of {rp.gradedTotal}</strong> slabs carry the latest check{rp.gradedLatestCheck ? <> (<span className="num">{dateLabel(rp.gradedLatestCheck)}</span>)</> : null}{rp.gradedNeverChecked > 0 ? <> · <span className="num">{rp.gradedNeverChecked}</span> never checked</> : null} — <strong style={{ color: gradedDone ? "var(--hold)" : "var(--accent-ink)" }}>{gradedDone ? "complete" : "in progress"}</strong></p>
+                      <p style={{ color: "var(--dim)" }}>Raw re-pricing: <strong className="num" style={{ color: "var(--text)" }}>{rp.rawRepricedRows} of {rp.rawTotalRows}</strong> rows re-priced since the Oct 15, 2026 baseline{rp.rawBaselineRows > 0 ? <> · <span className="num">{rp.rawBaselineRows}</span> still on Oct 15 values</> : null} — <strong style={{ color: rawDone ? "var(--hold)" : "var(--accent-ink)" }}>{rawDone ? "complete" : "in progress"}</strong></p>
+                    </div>
+                  );
+                })()}
+                <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "var(--faint)" }}>Both halves re-price on the daily refresh — graded from verified comps, raw from PriceCharting / TCGplayer only. The graded official never includes raw estimates.</p>
+              </div>
               {/* Links row (owner, Oct 13): "How values work" and
                   "↻ Re-check prices" sit side by side as quiet text
                   links under the summary — Re-check moved down from
@@ -3224,18 +3888,19 @@ export function App() {
                   could show a stale snapshot value. The big total and
                   the chart tooltips carry the number. */}
               <p className="font-display font-bold text-lg">Portfolio value over time</p>
-              <div className="mt-3 h-[190px] sm:h-[230px] lg:h-[210px]" role="img" aria-label={`Area chart of portfolio value over time, forward-tracked from the verified baseline. Latest snapshot total: ${fmt(data.totals.officialTotal)} across ${data.totals.pricedCount} priced cards. The caption beneath the chart states the verified baseline this series starts from.`}>
+              <div className="mt-3 h-[190px] sm:h-[230px] lg:h-[210px]" role="img" aria-label={`Area chart of portfolio value over time, forward-tracked from the demo baseline of 20,300 dollars (sample data). Latest snapshot total: ${fmt(data.totals.officialTotal)} across ${data.totals.pricedCount} priced cards. A second line shows the combined collection total (graded plus raw estimated), recorded from October 20 2026 forward only. The caption beneath the chart states the verified baseline this series starts from.`}>
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={snapshotData} margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
                     <XAxis dataKey="date" tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
                     <YAxis domain={[0, "dataMax + 2500"]} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "$" + Math.round(v / 1000) + "k"} width={48} />
-                    <Tooltip formatter={(v: any) => [fmt(Number(v)), "Portfolio value"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
+                    <Tooltip formatter={(v: any, name: any) => [fmt(Number(v)), name === "combined" ? "Combined — graded + raw est." : "Graded official"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
                     <Area type="monotone" dataKey="total" stroke="var(--accent)" strokeWidth={2.5} fill="var(--accent)" fillOpacity={0.16} dot={{ r: 5, fill: "var(--accent)", stroke: "#0b0c0f", strokeWidth: 2 }} />
+                    <Area type="monotone" dataKey="combined" stroke="#f2c14e" strokeWidth={2} strokeDasharray="6 4" fill="#f2c14e" fillOpacity={0.08} connectNulls={false} dot={{ r: 4, fill: "#f2c14e", stroke: "#0b0c0f", strokeWidth: 2 }} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>{data.snapshots[0]?.note ?? ""} {snapshotData.length <= 1 ? "One snapshot so far — the line draws itself as refreshes accrue." : `${snapshotData.length} snapshots recorded.`}</p>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>{data.snapshots[0]?.note ?? ""} {snapshotData.length <= 1 ? "One snapshot so far — the line draws itself as refreshes accrue." : `${snapshotData.length} snapshots recorded.`} Gold dashed line: combined collection total (graded + raw est.) — recorded from Oct 20, 2026 forward, never backfilled.</p>
             </div>
           </div>
         </div>
@@ -3362,6 +4027,62 @@ export function App() {
             ))}
           </div>
 
+          {/* ——— Suggested hunts (Oct 15, 2026) ———
+              Derived from OUR verified tape only: Trending = rising
+              verified-sale momentum + watchlist reference movers;
+              Sleepers = low pop + quiet tape + forecast upside. Each
+              states its basis in numbers and its as-of date; no basis
+              = no suggestion (the block stays silent rather than pad).
+              Apply opens a scout's form prefilled — the owner still
+              presses Save. ✕ dismisses under the PASS rule: that form
+              of the suggestion never comes back. */}
+          {(data.suggestions ?? []).length > 0 && (
+            <div className="mt-6 rounded-2xl px-4 py-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }} aria-label="Suggested hunts">
+              <p className="font-display font-bold">🎯 Suggested hunts</p>
+              <p className="text-xs mt-1" style={{ color: "var(--dim)" }}>From the verified tape on file — recomputed on every daily refresh. Apply pre-fills a scout&apos;s setup; you still press Save.</p>
+              {(["trending", "sleeper"] as const).map(kind => {
+                const list = (data.suggestions ?? []).filter(sg => sg.kind === kind);
+                if (list.length === 0) return null;
+                return (
+                  <div key={kind} className="mt-3">
+                    <p className="text-xs font-bold" style={{ color: "var(--accent-ink)" }}>{kind === "trending" ? "🔥 Trending" : "💤 Sleepers"}</p>
+                    <div className="mt-2 grid gap-2">
+                      {list.map(sg => (
+                        <article key={sg.signature} aria-label={`Suggested hunt ${sg.label}`} className="rounded-xl px-3.5 py-3" style={{ background: "var(--surface)", border: "1px solid var(--hairline)" }}>
+                          <div className="flex items-start gap-2">
+                            <div className="flex-1 min-w-0">
+                              <p className="font-semibold text-sm leading-snug">{sg.label}</p>
+                              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: "var(--dim)" }}>{sg.basis}</p>
+                              <p className="text-[11px] mt-1" style={{ color: "var(--faint)" }}>As of {sg.asOf}</p>
+                            </div>
+                            <button onClick={() => dismissSuggestionMut.mutate({ signature: sg.signature })} aria-label={`Dismiss suggestion ${sg.label} — never suggest this again`} className="touch-target shrink-0 rounded-full px-2.5 py-1 text-xs font-bold border" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>✕</button>
+                          </div>
+                          {applyPickFor === sg.signature ? (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Choose a scout for ${sg.label}`}>
+                              <span className="text-xs font-bold" style={{ color: "var(--dim)" }}>Apply to:</span>
+                              {data.scouts.filter(x => x.scoutId !== "rocket").map(x => (
+                                <button key={x.scoutId} onClick={() => {
+                                  const base = (data.scoutConfigs ?? []).find(c => c.scoutId === x.scoutId);
+                                  const draft: ScoutCfgFull = { isActive: true, focusGroups: sg.apply.focusGroups, eras: sg.apply.eras, cardTypes: sg.apply.cardTypes, graders: sg.apply.graders, gradeBand: sg.apply.gradeBand, floorUsd: sg.apply.floorUsd, ceilingUsd: sg.apply.ceilingUsd, tier1DiscountPct: sg.apply.tier1DiscountPct, marketplaces: base?.marketplaces ?? "", popCeiling: base?.popCeiling ?? null, momentumOnly: base?.momentumOnly ?? false, forecastUpsideOnly: base?.forecastUpsideOnly ?? false, liquidMinSales: base?.liquidMinSales ?? null, dealShapes: base?.dealShapes ?? [] };
+                                  setApplyDraft({ scoutId: x.scoutId, nonce: Date.now(), cfg: draft });
+                                  setSetupScoutId(x.scoutId);
+                                  setApplyPickFor(null);
+                                }} aria-label={`Apply suggestion ${sg.label} to ${x.name}`} className="touch-target rounded-full px-3 py-1.5 text-xs font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>{x.emoji} {x.name}</button>
+                              ))}
+                              <button onClick={() => setApplyPickFor(null)} aria-label="Cancel applying suggestion" className="touch-target rounded-full px-3 py-1.5 text-xs font-bold border" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setApplyPickFor(sg.signature)} aria-label={`Apply suggestion ${sg.label} to a scout`} className="touch-target mt-2 rounded-full px-4 py-2 text-xs font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>Apply to a scout →</button>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* Merged scout list (owner, Oct 14): ONE card per scout —
               sprite, name, what it tracks (one line), and its actions.
               The separate setup section below is gone; the form
@@ -3370,11 +4091,9 @@ export function App() {
           <div className="mt-5 pt-5 grid gap-3" style={{ borderTop: "1px solid var(--hairline)" }} aria-label="Scout list">
             {data.scouts.map(s => {
               const isRocket = s.scoutId === "rocket";
-              const cfg = (data.scoutConfigs ?? []).find(c => c.scoutId === s.scoutId) ?? { scoutId: s.scoutId, isActive: true, focusGroups: [] as string[], ceilingUsd: null, tier1DiscountPct: null, marketplaces: "", hasSavedConfig: false };
-              const hasSaved = cfg.hasSavedConfig;
-              const focusLabel = cfg.focusGroups.length ? cfg.focusGroups.join(", ") : "All groups";
-              const marketsLabel = cfg.marketplaces.trim() ? cfg.marketplaces.trim() : s.territory;
-              const tracksLine = isRocket ? s.territory : hasSaved ? `${focusLabel} · ${marketsLabel}` : s.territory;
+              const cfg = (data.scoutConfigs ?? []).find(c => c.scoutId === s.scoutId) ?? { scoutId: s.scoutId, isActive: true, focusGroups: [] as string[], ceilingUsd: null, tier1DiscountPct: null, marketplaces: "", hasSavedConfig: false, eras: [] as string[], cardTypes: [] as string[], graders: [] as string[], gradeBand: "any", floorUsd: null, popCeiling: null, momentumOnly: false, forecastUpsideOnly: false, liquidMinSales: null, dealShapes: [] as string[] };
+              const hasSaved = cfg.hasSavedConfig || (applyDraft?.scoutId === s.scoutId);
+              const tracksLine = isRocket ? s.territory : scoutTracksTokens(cfg, s.territory);
               const open = setupScoutId === s.scoutId;
               return (
               <article key={s.scoutId} aria-label={`${s.name} scout`} className="rounded-2xl p-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
@@ -3397,7 +4116,7 @@ export function App() {
                     )}
                   </div>
                 )}
-                {!isRocket && open && <ScoutSetupForm key={s.scoutId + String(cfg.isActive) + cfg.focusGroups.join(",") + String(cfg.ceilingUsd) + String(cfg.tier1DiscountPct) + cfg.marketplaces + String(cfg.hasSavedConfig)} scoutName={s.name} config={cfg} busy={scoutConfigMut.isPending} onSave={(vals) => scoutConfigMut.mutate({ scoutId: s.scoutId, ...vals })} />}
+                {!isRocket && open && <ScoutSetupForm key={s.scoutId + String(cfg.isActive) + cfg.focusGroups.join(",") + cfg.eras.join(",") + cfg.cardTypes.join(",") + cfg.graders.join(",") + cfg.gradeBand + String(cfg.floorUsd) + String(cfg.ceilingUsd) + String(cfg.tier1DiscountPct) + cfg.marketplaces + String(cfg.hasSavedConfig) + (applyDraft?.scoutId === s.scoutId ? ":apply" + applyDraft.nonce : "")} scoutName={s.name} config={applyDraft?.scoutId === s.scoutId ? applyDraft.cfg : cfg} busy={scoutConfigMut.isPending} onSave={(vals) => scoutConfigMut.mutate({ scoutId: s.scoutId, ...vals })} />}
               </article>
               );
             })}
@@ -3456,7 +4175,7 @@ export function App() {
           )}
           {(() => {
             const q = showQ.trim().toLowerCase();
-            if (!q) return <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>Try a cert you own (DEMO-1002), or a name like “Lugia”, “Charizard”, “Mew”.</p>;
+            if (!q) return <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>Try a cert you own (DEMO-1002), or a name like “Giratina”.</p>;
             const certHit = (data.cards ?? []).find(c => c.cert.toLowerCase() === q);
             const nameHits = (data.cards ?? []).filter(c => (c.name + " " + c.setName + " " + c.grader + " " + c.grade).toLowerCase().includes(q));
             const watchHits = (data.watchlist ?? []).filter(w => w.name.toLowerCase().includes(q));
@@ -3497,7 +4216,7 @@ export function App() {
                         <p className="rounded-xl px-3 py-2" style={{ background: "var(--surface-2)" }}><strong>Pump Detector:</strong><br />{pump ? `${pump.level} (score ${pump.score}) — ${pump.factors[0] ?? ""}` : "Not scored"}</p>
                         <p className="rounded-xl px-3 py-2" style={{ background: "var(--surface-2)" }}><strong>Max-pay line:</strong><br />{maxBuyM ? "See watchlist max-buy for this card (TCGplayer-tracked, Oct 8, 2026)." : vsales.length ? `Anchor to last verified sale ${fmt(vsales[0]?.price)} (verified sold comp) — guidance, not a watchlist max-buy.` : `Anchor to current value ${fmt(chosen.effectiveUsd)} (${sourceLabel}) — guidance only; no verified sale on file.`}</p>
                       </div>
-                      <p className="mt-3 text-sm"><strong>Advisor:</strong><br /><span style={{ color: callColor(chosen.advisorCall) }}>{chosen.advisorCall}</span> — {chosen.advisorReason}</p>
+                      {chosen.status === "active" && <p className="mt-3 text-sm"><strong>Advisor:</strong><br /><span style={{ color: callColor(chosen.advisorCall) }}>{chosen.advisorCall}</span> — {chosen.advisorReason.replace(/\s*\(vs [^)]*\)/g, "").split(/(?<=[.!])\s+/).filter(s => !/gengar prime|acquired via trade|you traded|traded away|the card you traded/i.test(s)).join(" ")}</p>}
                       <div className="mt-3 flex flex-wrap gap-2">
                         <button onClick={() => openCardDetail(chosen.cert)} aria-label={`Open full detail page for ${chosen.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>Full detail →</button>
 
@@ -3629,12 +4348,12 @@ export function App() {
               <div className="mt-3 grid gap-2">
                 {(v2?.pops ?? []).map(p => (
                   <p key={p.cert} className="rounded-xl px-3 py-2.5 text-sm" style={{ background: p.alert ? "rgba(224,90,58,0.10)" : "var(--surface-alt)", border: p.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
-                    <strong>{p.cardName}</strong><br /><span className="num">pop {p.popTotal.toLocaleString()}{p.popGrade != null && p.popGrade !== p.popTotal ? ` (grade pop ${p.popGrade.toLocaleString()})` : ""}</span><br />
+                    <strong>{p.cardName}</strong><br /><span className="num">pop {p.popTotal.toLocaleString()}{p.popGrade != null ? ` (grade pop ${p.popGrade.toLocaleString()})` : ""}</span><br />
                     <span style={{ color: "var(--dim)" }}>{p.velocityPct == null ? "Velocity: baseline only — first refresh comparison pending" : `Velocity: ${p.velocityPct > 0 ? "+" : ""}${p.velocityPct}%`} {p.alert ? "· ⚠ ALERT — scarcity eroding" : ""} · recorded {p.recordedAt}</span>
                   </p>
                 ))}
               </div>
-              <p className="text-[11px] mt-2" style={{ color: "var(--faint)" }}>Seeded pops: Giratina LV.X total 156 · Gengar Prime PSA 9 pop 903 / total 3,054 · Mega Gengar PSA 10 pop 9,549 · Magikarp PSA 9 pop ~12,986.</p>
+              <p className="text-[11px] mt-2" style={{ color: "var(--faint)" }}>Seeded pops: Giratina LV.X total 156 · Mega Gengar PSA 10 pop 9,549 · Magikarp PSA 9 pop ~12,986.</p>
             </div>
           </div>
           {/* ——— Round 4: Team Rocket holding stress tests ——— */}
@@ -4104,8 +4823,8 @@ export function App() {
             );
             return (
               <details className="quiet-panel mt-4 p-5">
-                <summary aria-label="Forecast track record — live and backtest results, coverage (sample data — demo)" className="cursor-pointer font-display font-bold text-lg" style={{ minHeight: 44 }}>
-                  📈 Forecast track record <span className="ml-1 align-middle text-[11px] font-black px-2 py-1 rounded-full tracking-wider" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>SAMPLE DATA</span>
+                <summary aria-label="Forecast track record — live and backtest results, coverage" className="cursor-pointer font-display font-bold text-lg" style={{ minHeight: 44 }}>
+                  📈 Forecast track record
                   <span className="block sm:inline text-xs font-sans font-semibold sm:ml-3 mt-1 sm:mt-0" style={{ color: "var(--dim)", fontFamily: "inherit" }}>
                     {cov.cardsForecast} of {cov.totalCards} cards forecast · {cov.pumpSuspended} pump-suspended · backtest {tr.backtest.graded} graded{tr.backtest.inRangePct != null ? `, ${pctTxt(tr.backtest.inRangePct)} in range` : ""}
                   </span>
@@ -4113,6 +4832,11 @@ export function App() {
                 <p className="text-sm mt-2 leading-relaxed" style={{ color: "var(--dim)" }}>
                   Coverage: <strong style={{ color: "var(--text)" }}>{cov.cardsForecast} of {cov.totalCards} cards</strong> carry a live forecast · <strong style={{ color: "var(--text)" }}>{cov.cardsEligible}</strong> meet the evidence bar (≥3 verified sales in 180 days, latest within 90) · <strong style={{ color: "var(--text)" }}>{cov.pumpSuspended}</strong> pump-suspended · <strong style={{ color: "var(--text)" }}>{cov.insufficient}</strong> insufficient signal. Mean range width — live {pctTxt(tr.live.meanRangeWidthPct)} · backtest {pctTxt(tr.backtest.meanRangeWidthPct)} (width is the honest price of accuracy: wider ranges grade better, so width is published beside the hit rate).
                 </p>
+                {data?.rawTrackRecord && (
+                  <p className="text-sm mt-2 leading-relaxed" style={{ color: "var(--dim)" }}>
+                    Raw forecasts (raw basis — fc-v1-raw, tracked separately, never blended with the graded record above): <strong style={{ color: "var(--text)" }}>{data.rawTrackRecord.coverage.cardsForecast} of {data.rawTrackRecord.coverage.totalRaw} raw rows</strong> carry a live raw forecast · <strong style={{ color: "var(--text)" }}>{data.rawTrackRecord.coverage.cardsEligible}</strong> meet the raw evidence bar (≥3 raw data points in 180 days, latest within 90) · <strong style={{ color: "var(--text)" }}>{data.rawTrackRecord.coverage.insufficient}</strong> insufficient signal · {data.rawTrackRecord.live.issued} issued, {data.rawTrackRecord.live.graded} graded{data.rawTrackRecord.live.inRangePct != null ? `, ${pctTxt(data.rawTrackRecord.live.inRangePct)} in range` : ""}. Raw history is still accruing from the daily raw re-pricing — most rows start insufficient by design.
+                  </p>
+                )}
                 <div className="mt-4 grid gap-5 xl:grid-cols-2">
                   <div>
                     <p className="font-display font-bold">Live record</p>
@@ -4160,7 +4884,7 @@ export function App() {
           <div className="quiet-panel p-4 sm:p-6">
             <p className="kicker" style={{ color: "var(--accent-ink)" }}>💸 Sell</p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">Exit Desk — Sell / Trim cards</h2>
-            <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Generate a draft and it is built from the card's data + provenance with a comp-based, source-labeled price suggestion. Drafting only — the owner posts and sells himself. No automated selling.</p>
+            <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Generate a draft and it is built from the card's data + provenance with a comp-based, source-labeled price suggestion. Drafting only — the owner posts and sells. No automated selling.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {active.filter(c => c.advisorCall.includes("SELL") || c.advisorCall.includes("TRIM")).map(c => (
               <button key={c.cert} onClick={() => exitDraftMut.mutate({ cert: c.cert })} aria-label={`Generate listing draft for ${c.name}`} className="touch-target rounded-full px-4 py-2.5 text-sm font-bold border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>✎ Draft listing — {c.name} ({fmt(c.effectiveUsd)})</button>
@@ -4250,22 +4974,6 @@ export function App() {
             </>
           )}
 
-          {wcItems.length > 0 && (
-            <>
-              <div className="quiet-panel px-5 py-4 mt-10">
-                <p className="kicker" style={{ color: "var(--accent-ink)" }}>Silver border · EX era · 2005–2008 decks</p>
-                <h3 className="font-display text-2xl font-bold mt-1">Silver-Border World Championship Decks (EX era)</h3>
-                <p className="text-sm mt-1.5 max-w-3xl leading-relaxed" style={{ color: "var(--dim)" }}>World Championship deck reprints: <strong style={{ color: "var(--text)" }}>silver border, the champion&apos;s signature on the card, a special WC back — not tournament legal.</strong> Every target here is a near-mint <strong style={{ color: "var(--text)" }}>raw grading candidate</strong>, never a graded 10 — graded 10s are already the top of the market. Prices are TCGplayer-tracked WC deck values, re-verified on every refresh. Hunted by <strong style={{ color: "var(--text)" }}>Pikachu</strong> (TCGplayer / raw) and <strong style={{ color: "var(--text)" }}>Gengar</strong> (eBay).</p>
-              </div>
-              <div className="mt-4 rounded-2xl p-4 border-2 border-dashed" style={{ borderColor: "var(--sell)", background: "rgba(200,64,42,0.07)" }} role="note" aria-label="Silver-border WC category warning">
-                <p className="text-sm leading-relaxed"><strong style={{ color: "var(--sell)" }}>⚠ Thin-market warning:</strong> WC deck cards were bulk for two decades and liquidity is thin — and one anomalous <strong>$50,100 Jul 2026 PSA 10 print</strong> sits amid $11k–$15k sales for the same tier. That print is an outlier, not a comp. Buy <strong>only on multiple confirmed paid sales</strong>, top species only, and verify silver border, signature and WC back on every copy.</p>
-              </div>
-              <div className="mt-4 grid gap-3 xl:grid-cols-2">
-                {wcItems.map((w, i) => renderHuntCard(w, i))}
-              </div>
-            </>
-          )}
-
           {vendingItems.length > 0 && (
             <>
               <div className="quiet-panel px-5 py-4 mt-10">
@@ -4308,7 +5016,21 @@ export function App() {
             title and its explainer paragraph came out — the box
             starts directly with the three scenario cards (cards,
             numbers and %s unchanged; no replacement text). */}
-        <section className="mt-12" style={vis(inGroup("vault", "collection"))}>
+        {/* ——— COLLECTION MODE TOGGLE (Oct 15, 2026) ———
+            Graded | Raw segmented control at the top of Vault ›
+            Collection. The two modes NEVER blend: Graded is today's
+            Collection untouched; Raw is the binder world with its
+            own estimated roll-up. Mode is component state, so it
+            persists across navigation and restores with Back like
+            the graded filters do. */}
+        <section className="mt-12" style={vis(inGroup("vault", "collection"))} aria-label="Collection mode — graded or raw">
+          <div className="inline-flex rounded-full p-1 gap-1" role="group" aria-label="Collection mode toggle — Graded or Raw" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
+            <button type="button" aria-pressed={collectionMode === "graded"} aria-label="Show graded collection" onClick={() => setCollectionMode("graded")} className="touch-target rounded-full px-5 py-2 text-sm font-bold" style={collectionMode === "graded" ? { background: "var(--accent)", color: "#1a0b36" } : { color: "var(--dim)" }}>Graded</button>
+            <button type="button" aria-pressed={collectionMode === "raw"} aria-label="Show raw, ungraded collection" onClick={() => setCollectionMode("raw")} className="touch-target rounded-full px-5 py-2 text-sm font-bold" style={collectionMode === "raw" ? { background: "var(--accent)", color: "#1a0b36" } : { color: "var(--dim)" }}>Raw</button>
+          </div>
+        </section>
+
+        <section className="mt-12" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
           {/* DESKTOP: three scenario cards side by side (owner,
               Oct 13). MOBILE: one comparison grid (below). */}
           <div className="hidden md:grid gap-3 md:grid-cols-3">
@@ -4374,6 +5096,10 @@ export function App() {
               "Call: All" — the dimension label is part of every
               option's text so it never disappears; option VALUES
               are unchanged, so behavior/defaults are identical. */}
+          {collectionMode === "raw" ? (
+            <RawCollectionView cards={data.rawCards} totals={data.rawTotals} repricing={data.repricing} search={rawSearch} setSearch={setRawSearch} sort={rawSort} setSort={setRawSort} candidatesOnly={rawCandidatesOnly} setCandidatesOnly={setRawCandidatesOnly} binderFilter={rawBinderFilter} setBinderFilter={setRawBinderFilter} callFilter={rawCallFilter} setCallFilter={setRawCallFilter}
+              onOpen={(id) => openRawDetail(id)} />
+          ) : (<>
           <div>
             <input aria-label="Search cards" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, set, cert…" className="w-full rounded-full px-4 py-2 text-sm outline-none" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }} />
             <div className="mt-2 flex flex-wrap gap-2">
@@ -4390,44 +5116,52 @@ export function App() {
                 {c.imageUrl && <img src={c.imageUrl} alt="" loading="lazy" onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} className="shrink-0 rounded" style={{ width: 30, height: 41, objectFit: "cover", border: "1px solid var(--hairline)" }} />}
                 <div className="flex-1 min-w-0">
                   {/* Annotation pills REMOVED (owner, Oct 14): the
-                      annotation chips (unverified-print / auction /
-                      thesis markers) that used to sit beside a card's
-                      name are history annotations, not page chrome. The
-                      data is untouched — the unverified print stays
-                      excluded by the
-                      evidence rules, the closed auction stays on
-                      record, the thesis stays in the card's notes. */}
+                      history-annotation chips that used to sit beside a
+                      card's name are not page chrome. The data is
+                      untouched — unverified prints stay excluded by
+                      the evidence rules, and closed auctions stay on
+                      record. */}
                   <p className="font-semibold flex items-center gap-1.5 min-w-0"><span className="truncate">{c.name} <span className="font-normal" style={{ color: "var(--dim)" }}>#{c.number}</span></span>
                   </p>
                   <p className="text-xs truncate" style={{ color: "var(--dim)" }}>{c.year} · {c.setName} · Cert {c.cert}</p>
                 </div>
-                {/* Right cluster (owner, Oct 14 — alignment fix): a
-                    strict two-column grid — grade chip in a FIXED
-                    116px column, call pill at the ONE fixed 104px
-                    width, both vertically centered on the row axis,
-                    so the columns run ruler-straight down the list
-                    (previously the chip's auto width shifted the pill
-                    column row to row). */}
-                <span className="flex items-center gap-2 shrink-0">
-                  <span className="hidden sm:flex items-center justify-center whitespace-nowrap text-[11px] font-bold px-2 py-1 rounded-full" style={{ background: "var(--surface-alt)", width: 116 }}>{c.grader} {c.grade}</span>
-                  <span title={c.advisorCall} className="shrink-0 whitespace-nowrap text-center text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: callColor(c.advisorCall), color: "var(--ink-on-fill)", width: 104 }}>{pillCall(c.advisorCall)}</span>
+                {/* Right cluster (owner, Oct 15 — alignment fix v3):
+                    ONE rigid grid (.grade-pill-grid in theme.css) —
+                    the grade chip is a fixed 76px BOX (sized to
+                    "CGC 8.5", text centered, min/max locked) and the
+                    call pill a fixed 104px box, so the chip column and
+                    the pill column share one geometry and both right
+                    edges run ruler-straight down the list. */}
+                <span className="grade-pill-grid">
+                  <span className="grade-chip-box whitespace-nowrap text-[11px] font-bold px-2 py-1 rounded-full" style={{ background: "var(--surface-alt)" }}>{c.grader} {c.grade}</span>
+                  <span title={c.advisorCall} className="call-pill-box whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: callColor(c.advisorCall), color: "var(--ink-on-fill)" }}>{pillCall(c.advisorCall)}</span>
                 </span>
-                <span className="hidden md:flex items-center gap-2 shrink-0"><Sparkline values={(salesByCert.get(c.cert) ?? []).filter(s => s.verified).map(s => s.price)} width={52} height={16} /><DeltaChip value={cardChange30(c.cert)} /></span>
+                {/* Fixed-width trend cluster (Defect B root cause, Oct 15):
+                    this span used to size to its content, and the DeltaChip's
+                    text width varies per row ("+417.6%" vs "+5.5%"), so the
+                    whole grade/pill grid upstream slid left/right by up to
+                    ~14px row to row even though the grid itself was rigid.
+                    Pinning the cluster to 144px (52 spark + 8 gap + widest
+                    delta chip) makes every box left of the price a fixed
+                    offset from the row's right edge — both grid edges now
+                    run ruler-straight. */}
+                <span className="hidden md:flex items-center gap-2 shrink-0 w-[144px] justify-end"><Sparkline values={(salesByCert.get(c.cert) ?? []).filter(s => s.verified).map(s => s.price)} width={52} height={16} /><DeltaChip value={cardChange30(c.cert)} /></span>
                 <span className="num font-bold w-20 text-right">{fmt(c.effectiveUsd)}</span>
               </button>
             ))}
             {filtered.length === 0 && <p className="text-sm py-8 text-center" style={{ color: "var(--dim)" }}>No cards match those filters.</p>}
           </div>
+          </>)}
         </section>
 
         {/* ——— SOURCES & DATA QUALITY ——— */}
-        <section className="mt-12" style={vis(inGroup("vault", "collection"))}>
+        <section className="mt-12" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
           <div className="quiet-panel px-5 py-4 inline-block">
             <p className="kicker" style={{ color: "var(--accent-ink)" }}>Provenance</p>
             <h2 className="font-display text-3xl font-bold mt-1.5">Sources & data quality</h2>
           </div>
           <div className="mt-4 quiet-panel p-4" style={{ borderColor: "rgba(217,164,65,0.4)" }}>
-            <p className="text-sm leading-relaxed"><strong>The rule:</strong><br />every price on this desk shows its source type — <strong>verified sold comp</strong>, <strong>active listing / ask</strong>, <strong>aggregator value</strong>, <strong>cert verification</strong>, or <strong>seller-reported / unverified</strong>. Aggregator or single-source prints never override verified sold comps. No value is locked — every official value is comp-based and floats to verified comps (the owner-kept lock system was removed Oct 14, 2026).</p>
+            <p className="text-sm leading-relaxed"><strong>The rule:</strong><br />every price on this desk shows its source type — <strong>verified sold comp</strong>, <strong>active listing / ask</strong>, <strong>aggregator value</strong>, <strong>cert verification</strong>, or <strong>seller-reported / unverified</strong>. Aggregator or single-source prints never override verified sold comps. Every card floats to its verified comps — no kept or locked values.</p>
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {data.sources.map(s => {
@@ -4461,8 +5195,8 @@ export function App() {
               by checked comps, the Fanatics sibling comp captured
               Oct 11 into sales_evidence) yet it still rendered
               claims about a portfolio total that no longer exists.
-              Underlying records stay where they live (sales_evidence,
-              incl. unverified print rows). The Change log
+              Underlying records stay where they live
+              (sales_evidence). The Change log
               below stays — it is the live refresh history, not part
               of the removed panel's content. */}
             {/* Change log — collapsible, SAME pattern as the Sweep log:
@@ -4500,16 +5234,13 @@ export function App() {
 
         {/* ——— COLLECTION HISTORY / PREVIOUSLY OWNED ——— */}
         {sold.length > 0 && (
-          <section className="mt-10" aria-label="Collection history — previously owned" style={vis(inGroup("vault", "collection"))}>
+          <section className="mt-10" aria-label="Collection history — previously owned" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
             <h2 className="quiet-panel font-display text-xl font-bold inline-block px-4 py-2">Collection history — previously owned</h2>
-            <p className="quiet-panel mt-2 px-4 py-2.5 text-xs leading-relaxed max-w-3xl" style={{ color: "var(--dim)" }}>Trade log: previously-owned cards, with trade terms recorded on each entry. Provenance only — previously-owned cards do not count in the active collection or the portfolio total.</p>
+            <p className="quiet-panel mt-2 px-4 py-2.5 text-xs leading-relaxed max-w-3xl" style={{ color: "var(--dim)" }}>Previously-owned cards are kept on record — they do not count in the active collection or its totals.</p>
             {sold.map(c => c.status === "traded" ? (
-              <div key={c.cert} className="mt-2 quiet-panel px-4 py-3.5 text-sm">
-                <div className="flex flex-wrap justify-between gap-3">
-                  <span><strong>{c.name} #{c.number}</strong> <span style={{ color: "var(--dim)" }}>· {c.setName} · {c.grader} {c.grade}</span></span>
-                  <span className="font-semibold shrink-0" style={{ color: "var(--accent-ink)" }}>{c.advisorReason ?? "Traded away"}</span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--dim)" }}>{c.notes}</p>
+              <div key={c.cert} className="mt-2 quiet-panel px-4 py-3 flex justify-between gap-3 text-sm">
+                <span><strong>{c.name}</strong> <span style={{ color: "var(--dim)" }}>· {c.setName} #{c.number} · {c.grader} {c.grade}</span></span>
+                <span className="font-semibold shrink-0" style={{ color: "var(--accent-ink)" }}>Traded away</span>
               </div>
             ) : (
               <div key={c.cert} className="mt-2 quiet-panel px-4 py-3 flex justify-between gap-3 text-sm">

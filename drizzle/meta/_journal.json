@@ -134,6 +134,34 @@
       "when": 1792040000000,
       "tag": "0019_owner_management_watch_scout_config",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1792074192334,
+      "tag": "0020_scout_targeting_expansion_and_suggestions",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1792098287090,
+      "tag": "0021_add_raw_cards_binder_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1792113312245,
+      "tag": "0022_add_raw_card_image_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1792544242466,
+      "tag": "0023_raw_refresh_combined_total_raw_forecasts",
+      "breakpoints": true
     }
   ]
 }
