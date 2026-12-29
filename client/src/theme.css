@@ -1,19 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
+/* Arial resized to Inter's widths, so text holds still when Inter loads. */
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 107.12%; ascent-override: 90.44%; descent-override: 22.52%; line-gap-override: 0%; }
+
+/* One typeface. Body 20/16/14, fluid headings, medium by default and
+   semibold at most: colour carries the hierarchy, not weight. The slab
+   label is the one exception, it copies a real grading label. */
 @theme {
-  --text-xs: 12px; --text-xs--line-height: 16px;
   --text-sm: 14px; --text-sm--line-height: 20px;
   --text-base: 16px; --text-base--line-height: 24px;
-  --text-lg: 18px; --text-lg--line-height: 28px;
   --text-xl: 20px; --text-xl--line-height: 28px;
-  --text-2xl: 24px; --text-2xl--line-height: 32px;
-  --text-3xl: 30px; --text-3xl--line-height: 36px;
-  --text-4xl: 36px; --text-4xl--line-height: 40px;
-  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --text-2xl: clamp(24px, 21px + 0.8vw, 32px); --text-2xl--line-height: 1.25;
+  --text-3xl: clamp(26px, 22px + 1vw, 36px); --text-3xl--line-height: 1.2;
+  --text-4xl: clamp(32px, 28px + 1vw, 40px); --text-4xl--line-height: 1.15;
+  --font-display: var(--font-sans);
+  --font-sans: "Inter", "Inter Fallback", system-ui, sans-serif;
+  --font-mono: var(--font-sans);
 }
 
 /* ——— VAPOR VAULT — tech / vaporwave / Pokémon ———
@@ -200,7 +204,7 @@ html[data-ui-theme="light"] {
    the OS setting is. */
 html { color-scheme: dark; }
 body {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans); font-weight: 500;
   /* GLASS VAULT (phase 1): the page background is the VAPOR SKY —
      gradient + soft vapor glows (Night: deep violet #1A0B36 family).
      The pixel town is no longer the page background on data surfaces:
@@ -279,11 +283,11 @@ html[data-ui-theme="light"] body {
 .back-link:active { filter: brightness(1.5); }
 .slab-hover:hover { border-color: var(--accent-strong); }
 .kicker {
-  font-family: var(--font-mono);
-  font-size: 11px; font-weight: 600;
-  letter-spacing: 0.16em; text-transform: uppercase;
+  font-size: 14px; line-height: 20px; font-weight: 500;
 }
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; }
+strong { font-weight: 600; }
+.hero-value { font-size: clamp(48px, 36px + 3.4vw, 72px); line-height: 1; }
 @keyframes scoutPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
 .scout-dot { animation: scoutPulse 1.2s ease-in-out 1; }
 
@@ -410,7 +414,7 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
   box-sizing: border-box;
 }
 .roam-toggle button {
-  border-radius: 999px; padding: 8px 13px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 500; white-space: nowrap;
   background: var(--bubble-bg); color: var(--text); border: 1px solid var(--border);
   box-shadow: 0 10px 24px var(--panel-shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
@@ -451,13 +455,13 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
 @media (max-width: 640px) {
   .roam-layer .pixel-sprite { width: 40px !important; height: 40px !important; }
   .roam-layer .scout-shadow { width: 26px; }
-  .roam-layer .scout-bubble { max-width: 160px; font-size: 10px; padding: 5px 7px; }
+  .roam-layer .scout-bubble { max-width: 180px; padding: 6px 8px; }
 }
 .scout-bubble {
   position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(calc(-50% + var(--bubble-x, 0px)));
   width: max-content; max-width: min(210px, calc(100dvw - 28px)); z-index: 3;
   background: var(--bubble-bg); border: 1px solid var(--border); border-radius: 12px;
-  padding: 6px 9px; font-size: 11px; line-height: 1.35; color: var(--text);
+  padding: 6px 10px; font-size: 14px; line-height: 1.35; color: var(--text);
   box-shadow: 0 8px 20px var(--panel-shadow);
   /* Bubbles are gated by the roam loop (data-bubble): shown only in free
      town space, during a pin celebration, or an edge peek — never over
@@ -871,7 +875,7 @@ html[data-ui-theme="light"] {
   -webkit-backdrop-filter: blur(28px) saturate(1.75); backdrop-filter: blur(28px) saturate(1.75);
   border: 1px solid var(--glass-edge); border-radius: 999px;
   box-shadow: 0 10px 22px rgba(15,4,44,.22), inset 0 1px 0 rgba(255,255,255,.20);
-  padding: 6px 12px; font-size: 12.5px; font-weight: 800; white-space: nowrap;
+  padding: 6px 12px; font-size: 14px; font-weight: 600; white-space: nowrap;
 }
 /* The floating chart price-callout pill was REMOVED (phase 2, owner:
    it duplicated the hero total and could show a stale snapshot
@@ -903,7 +907,7 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(18px) saturate(1.65); backdrop-filter: blur(18px) saturate(1.65);
   border: 1px solid var(--glass-edge); color: var(--text);
-  font-family: inherit; font-size: 13px; font-weight: 700;
+  font-family: inherit; font-size: 14px; font-weight: 500;
   box-shadow: inset 0 1px 0 var(--glass-spec);
   transition: background .15s ease, border-color .15s ease;
 }
@@ -931,8 +935,8 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
 }
 .launcher-tile .lt-ic svg { width: 26px; height: 26px; }
 .launcher-tile .lt-text { flex: 1 1 auto; min-width: 0; }
-.launcher-tile .lt-name { font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; }
-.launcher-tile .lt-desc { font-size: 13px; line-height: 1.45; color: var(--dim); font-weight: 500; }
+.launcher-tile .lt-name { font-size: 16px; font-weight: 600; }
+.launcher-tile .lt-desc { font-size: 14px; line-height: 1.45; color: var(--dim); font-weight: 500; }
 /* Trailing chevron exists ONLY in the phone sheet pattern (≤640px) */
 .launcher-tile .lt-chevron { display: none; flex: none; font-size: 22px; font-weight: 600; line-height: 1; color: var(--faint); }
 /* Current surface: soft translucent cyan tint only — no fill swap */
@@ -970,7 +974,6 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
   }
   .launcher-tile .lt-ic { width: 44px; height: 44px; flex: none; }
   .launcher-tile .lt-ic svg { width: 24px; height: 24px; }
-  .launcher-tile .lt-name { font-size: 15.5px; }
   .launcher-tile .lt-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .launcher-tile .lt-chevron { display: block; }
 }
@@ -1229,7 +1232,7 @@ html[data-ui-theme="light"] .backdrop-scrim {
 .nav-pill:hover { background: var(--hover-bg); color: var(--nav-ink); border-color: var(--chrome-edge); }
 .nav-pill:active { background: var(--press-bg); }
 .nav-pill[aria-current="page"] {
-  background: var(--sel-bg); color: var(--sel-ink); border-color: var(--sel-edge); font-weight: 700;
+  background: var(--sel-bg); color: var(--sel-ink); border-color: var(--sel-edge); 
   box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(1,205,254,.20), 0 3px 12px rgba(1,205,254,.10);
 }
 .nav-pill[aria-current="page"]:hover { background: var(--sel-bg-hover); color: var(--sel-ink); }
@@ -1240,7 +1243,7 @@ html[data-ui-theme="light"] .backdrop-scrim {
 .mobile-nav-btn:hover { background: var(--hover-bg); }
 .mobile-nav-btn:active { background: var(--press-bg); }
 .mobile-nav-btn[aria-current="page"] {
-  background: var(--sel-bg); color: var(--sel-ink); font-weight: 700;
+  background: var(--sel-bg); color: var(--sel-ink); 
   box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(1,205,254,.20), 0 3px 12px rgba(1,205,254,.10);
 }
 .mobile-nav-btn[aria-current="page"]:hover { background: var(--sel-bg-hover); color: var(--sel-ink); }
@@ -1308,8 +1311,14 @@ html[data-ui-theme="light"] .backdrop-scrim {
   border-radius: 999px; color: var(--dim); vertical-align: middle; cursor: help;
 }
 .info-btn::after { content: ""; position: absolute; inset: -6px; }
-@media (max-width: 767px) { .info-btn { width: 44px; } }
+/* Phones: a full 44px target that adds no height to its line. */
+@media (max-width: 767px) { .info-btn { width: 44px; margin-block: -12px; } }
+/* A name with its info button beside it, never wrapped below. */
+.name-note { display: flex; align-items: flex-start; gap: 6px; line-height: 20px; }
+.name-note > .info-btn { margin-block: -6px; }
+@media (max-width: 767px) { .name-note > .info-btn { margin-block: -12px; } }
 .info-btn:hover { color: var(--text); }
+.info-tip:popover-open { display: block; }
 .info-tip {
   position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 32px));
   padding: 12px 16px; border-radius: 12px; border: 1px solid var(--tooltip-border);
@@ -1318,6 +1327,6 @@ html[data-ui-theme="light"] .backdrop-scrim {
 }
 .skeleton { background: var(--surface-2); border: 1px solid var(--panel-edge); border-radius: var(--radius-container); }
 .sk-bar { height: 48px; border-radius: 999px; margin-bottom: 16px; }
-.sk-hero { height: 340px; }
-.sk-stats { height: 110px; margin-top: 16px; }
-@media (max-width: 767px) { .sk-bar { display: none; } .sk-hero { height: 660px; } .sk-stats { height: 190px; } }
+.sk-hero { height: 349px; }
+.sk-stats { height: 115px; margin-top: 16px; }
+@media (max-width: 767px) { .sk-bar { display: none; } .sk-hero { height: 675px; } .sk-stats { height: 216px; } }
