@@ -55,7 +55,41 @@ const SALES: { cert: string; date: string; price: number; source: string; desc: 
   { cert:"DEMO-1002", date:"2026-04-18", price:2180, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
   { cert:"DEMO-1002", date:"2026-06-02", price:2290, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
   { cert:"DEMO-1002", date:"2026-07-19", price:2335, source:"Fanatics Collect", desc:"Demo sales evidence — sample record, not a real transaction." },
+  // Every one of the 12 demo cards carries verified-sale evidence, so a
+  // card page never says "From verified sales" and "No verified sales"
+  // at the same time. These six were the missing half.
+  { cert:"DEMO-1006", date:"2026-07-24", price:1120, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1006", date:"2026-08-29", price:1175, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1006", date:"2026-09-18", price:1205, source:"Fanatics Collect", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1008", date:"2026-07-15", price:845, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1008", date:"2026-08-26", price:880, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1008", date:"2026-09-12", price:905, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1009", date:"2026-07-28", price:1210, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1009", date:"2026-08-31", price:1265, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1009", date:"2026-09-22", price:1305, source:"Fanatics Collect", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1010", date:"2026-08-08", price:605, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1010", date:"2026-09-05", price:635, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1010", date:"2026-09-25", price:655, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1011", date:"2026-08-19", price:475, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1011", date:"2026-09-10", price:505, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1011", date:"2026-09-26", price:525, source:"Fanatics Collect", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1012", date:"2026-07-20", price:205, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1012", date:"2026-08-24", price:220, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
+  { cert:"DEMO-1012", date:"2026-09-19", price:232, source:"eBay sold", desc:"Demo sales evidence — sample record, not a real transaction." },
 ];
+
+/* Backfill demo sales evidence onto a database that was seeded before
+   all 12 cards had it. Idempotent by cert + date + price, so a live
+   demo database heals on first read after deploy and never duplicates. */
+async function ensureDemoSales(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const rows = await db.select().from(schema.salesEvidence);
+  const have = new Set((rows as any[]).map(r => `${r.cardCert}|${r.saleDate}|${r.price}`));
+  for (const s of SALES) {
+    if (have.has(`${s.cert}|${s.date}|${s.price}`)) continue;
+    await db.insert(schema.salesEvidence).values({ cardCert: s.cert, saleDate: s.date, price: s.price, source: s.source, description: s.desc });
+  }
+}
 
 async function ensureSeed(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
@@ -397,7 +431,11 @@ async function ensureScouts(ctx: Ctx) {
   }
 }
 
-const DEALS: { cardName: string; gradeLabel: string; askingUsd: number; marketUsd: number | null; discountPct: number | null; marketplace: string; seller: string | null; listingUrl: string | null; foundAt: string; scoutId: string; checkedDate: string; note: string; isExample: number }[] = [
+const DEALS: { cardName: string; gradeLabel: string; askingUsd: number; marketUsd: number | null; discountPct: number | null; marketplace: string; seller: string | null; listingUrl: string | null; foundAt: string; scoutId: string; checkedDate: string; note: string; isExample: number; subjectKey?: string }[] = [
+  // The one sample case Rocket Grunt argues against in the demo: a
+  // 17% under-comp Umbreon ask with no seller and no listing link to
+  // verify. Labeled demo everywhere it renders, never a live listing.
+  { cardName: "Umbreon VMAX Alternate Art — Evolving Skies (demo sample case)", gradeLabel: "PSA 10", askingUsd: 3400, marketUsd: 4100, discountPct: 17.1, marketplace: "Demo example — not a live listing", seller: null, listingUrl: null, foundAt: "2026-10-02", scoutId: "gengar", checkedDate: "2026-10-02", note: "DEMO sample case — sample data included so Rocket Grunt's bear case renders. Ask is 17.1% under the $4,100 sample comp, but no seller is recorded and no listing URL is attached, so cert photos and liveness cannot be checked. That is exactly what Rocket argues.", isExample: 1, subjectKey: "owned-DEMO-1003" },
   { cardName: "Charizard ex SIR — Pokemon 151 (demo sighting)", gradeLabel: "PSA 10", askingUsd: 1320, marketUsd: 1500, discountPct: 12, marketplace: "Demo example — not a live listing", seller: null, listingUrl: null, foundAt: "2026-09-20", scoutId: "eevee", checkedDate: "2026-09-20", note: "DEMO example sighting — sample data included so the feed renders fully. No listing URL is attached, so this stays a sighting — never a pinned deal — exactly how the product treats any unverifiable find.", isExample: 1 },
   { cardName: "Lugia-Holo — Neo Genesis (demo sighting)", gradeLabel: "PSA 9", askingUsd: 2600, marketUsd: null, discountPct: null, marketplace: "Demo example — not a live listing", seller: null, listingUrl: null, foundAt: "2026-10-01", scoutId: "gengar", checkedDate: "2026-10-01", note: "DEMO example sighting — sample data. No verified comp is attached, so no discount % is claimed, and no listing URL is on file, so this stays a sighting, not a pinned deal.", isExample: 1 },
 ];
@@ -410,6 +448,33 @@ async function ensureDeals(ctx: Ctx) {
     if (have.has(d.cardName)) continue;
     await db.insert(schema.dealFeed).values(d);
   }
+}
+
+/* The demo ask behind Rocket's holding stress test: a labeled sample
+   ask for the Umbreon at $3,600, 12.2% under its $4,100 held value.
+   Without a listing row the stress test, his journal entry and the
+   card-page flag can never render in the demo. Idempotent by
+   subject + marketplace label; no listing URL is invented. */
+async function ensureDemoRocketListing(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const rows = await db.select().from(schema.marketListings);
+  const have = (rows as any[]).some(r => r.subjectKey === "owned-DEMO-1003" && String(r.marketplace ?? "").startsWith("Demo example"));
+  if (have) return;
+  await db.insert(schema.marketListings).values({
+    subjectKey: "owned-DEMO-1003",
+    subjectName: "Umbreon VMAX — Alternate Art (demo example ask)",
+    gradeLabel: "PSA 10",
+    askingUsd: 3600,
+    marketUsd: 4100,
+    marketplace: "Demo example — not a live listing",
+    seller: null,
+    listingUrl: null,
+    foundAt: "2026-10-02",
+    firstFoundAt: "2026-10-02",
+    lastSweptAt: "2026-10-02T00:00:00Z",
+    scoutId: "gengar",
+    status: "live",
+  });
 }
 
 function scoutForWatch(name: string): string {
@@ -1952,6 +2017,7 @@ function rocketBearForDeal(d: (typeof schema.dealFeed.$inferSelect), ctx: { thin
   if (disc != null && disc >= 40) points.push(`A ${disc.toFixed(0)}% discount to the stated comp sits in too-good-to-be-true territory — the usual explanations are a misgraded or mislabelled slab, or a comp that was never a real sale (deal record: ask $${(d.askingUsd ?? 0).toLocaleString()} vs market $${(d.marketUsd ?? 0).toLocaleString()}).`);
   if (d.marketUsd == null) points.push("No verified comp backs this price — the 'discount' is measured against asking prices, not sales (deal record: market value not established).");
   if (!d.seller) points.push("Seller is not recorded for this listing — there is no seller history to check before money moves (deal record).");
+  if (!d.listingUrl) points.push("No listing link is on file, so the cert number in the photos, the seller and whether this ask still exists cannot be checked at all (deal record). A discount you cannot verify is a story, not a deal.");
   if (ctx.thinMarket) points.push("The market for this card is thin — few verified sales on file, so a single print can invent the comp this discount is measured from (Market Terminal: thin-comps flag).");
   if (ctx.popVelocityPct != null && ctx.popVelocityPct >= 5) points.push(`Graded population is growing +${ctx.popVelocityPct.toFixed(1)}% in the tracked window — scarcity, the reason to pay up for this grade, is diluting (Pop Dilution tracker).`);
   if (d.status === "stale") points.push("This find's own link is currently STALE — unverifiable across repeated sweeps, so the 'deal' may not exist at all right now (liveness state machine).");
@@ -2724,6 +2790,8 @@ export const Actions = {
       await ensureScouts(ctx);
       await ensureScoutHunts(ctx);
       await ensureDeals(ctx);
+      await ensureDemoSales(ctx);
+      await ensureDemoRocketListing(ctx);
       await ensurePicClickPurge(ctx);
       await ensureOwnerReportedEnded(ctx);
       await ensureOwnerReportedAllEnded(ctx);
@@ -2818,7 +2886,7 @@ export const Actions = {
         }
         return best;
       };
-      const listings = (listingRows as any[]).filter(l => { if (l.passed === 1 || isPicClickRow(l) || l.status === "gone") return false; if (isDismissedKey(l.listingUrl as string | null)) return false; /* A known end time in the past is terminal even if the stored status still says live (ghost-lot fix, Oct 14, 2026): such a row never feeds the Terminal, listing counts, bestAsk or spread math. */ const endsMs = l.endsAt ? new Date(l.endsAt as string).getTime() : NaN; if (!isNaN(endsMs) && endsMs < readNowMs) return false; const anchor = terminalAnchorMs(l); return anchor == null || readNowMs - anchor <= TERMINAL_FRESH_MS; }).map((l: any) => {
+      const listings = (listingRows as any[]).filter(l => { if (l.passed === 1 || isPicClickRow(l) || l.status === "gone") return false; if (isDismissedKey(l.listingUrl as string | null)) return false; /* A known end time in the past is terminal even if the stored status still says live (ghost-lot fix, Oct 14, 2026): such a row never feeds the Terminal, listing counts, bestAsk or spread math. */ const endsMs = l.endsAt ? new Date(l.endsAt as string).getTime() : NaN; if (!isNaN(endsMs) && endsMs < readNowMs) return false; const anchor = terminalAnchorMs(l); return String(l.marketplace ?? "").startsWith("Demo example") || anchor == null || readNowMs - anchor <= TERMINAL_FRESH_MS; }).map((l: any) => {
         const pctOfMarket = l.marketUsd != null && l.marketUsd > 0 ? Math.round((l.askingUsd / l.marketUsd) * 1000) / 10 : null;
         return { id: l.id, subjectKey: l.subjectKey, subjectName: l.subjectName, gradeLabel: l.gradeLabel, askingUsd: l.askingUsd, marketUsd: l.marketUsd, pctOfMarket, discountPct: pctOfMarket != null ? Math.round((100 - pctOfMarket) * 10) / 10 : null, isDeal: pctOfMarket != null && pctOfMarket <= 80, marketplace: l.marketplace, seller: l.seller ?? null, shipsFrom: l.shipsFrom ?? null, listingUrl: l.listingUrl, foundAt: l.foundAt, lastSweptAt: l.lastSweptAt ?? null, scoutId: l.scoutId, status: l.status === "price_dropped" ? "price_dropped" : "live", prevAskingUsd: l.prevAskingUsd ?? null, firstFoundAt: l.firstFoundAt ?? l.foundAt ?? null, lastVerifiedLiveAt: l.lastVerifiedLiveAt ?? null, endedAt: l.endedAt ?? null, endedReason: l.endedReason ?? null, verifyMissStreak: l.verifyMissStreak ?? 0, lastCheckAt: l.lastCheckAt ?? null, endsAt: l.endsAt ?? null };
       });
@@ -2944,14 +3012,15 @@ export const Actions = {
       }
       const firstSnap = (snapRows as any[])[0];
       const portfolioPoints = (snapRows as any[]).map((s: any) => ({ date: s.snapshotDate, value: firstSnap && firstSnap.totalUsd > 0 ? Math.round((s.totalUsd / firstSnap.totalUsd) * 1000) / 10 : 100 }));
-      const idxNote = "Base 100 at first honest data point (Oct 8, 2026). Back-data is thin — category indices start at 100 today and accrue from refreshes; no history fabricated.";
+      const idxNote = "Demo sample history, Sep 1, 2026 = 100. Illustrative category lines for the sample portfolio, not live market data.";
+      const idxPoints = (values: number[]) => ["2026-09-01", "2026-09-15", "2026-10-01", "2026-10-08"].map((date, i) => ({ date, value: values[i] ?? 100 }));
       const indicesOut = [
         { name: "Portfolio", value: portfolioPoints.length ? portfolioPoints[portfolioPoints.length - 1]!.value : 100, note: idxNote, points: portfolioPoints.length ? portfolioPoints : [{ date: "2026-10-08", value: 100 }] },
-        { name: "LV.X Index", value: 100, note: idxNote + " Category momentum tracked in Growth (LV.X +13.5% median 30d, Sep 27 tracker) — index line accrues forward.", points: [{ date: "2026-10-08", value: 100 }] },
-        { name: "Gold Star Index", value: 100, note: idxNote, points: [{ date: "2026-10-08", value: 100 }] },
-        { name: "Crystal / e-Series Index", value: 100, note: idxNote + " Crystal was +23.1% median 30d in Sep 27 tracker — shown in Growth, not backfilled into this line.", points: [{ date: "2026-10-08", value: 100 }] },
-        { name: "EX-Era Index", value: 100, note: idxNote, points: [{ date: "2026-10-08", value: 100 }] },
-        { name: "Modern Index", value: 100, note: idxNote, points: [{ date: "2026-10-08", value: 100 }] },
+        { name: "LV.X Index", value: 113.5, note: idxNote + " LV.X +13.5% in the sample window.", points: idxPoints([100, 104.2, 109.8, 113.5]) },
+        { name: "Gold Star Index", value: 107.9, note: idxNote, points: idxPoints([100, 102.1, 105.4, 107.9]) },
+        { name: "Crystal / e-Series Index", value: 123.1, note: idxNote + " Crystal +23.1% in the sample window.", points: idxPoints([100, 108.6, 117.9, 123.1]) },
+        { name: "EX-Era Index", value: 106.2, note: idxNote, points: idxPoints([100, 101.8, 104.6, 106.2]) },
+        { name: "Modern Index", value: 96.3, note: idxNote + " Modern is the one going down in the sample window, while the vintage categories climb.", points: idxPoints([100, 98.4, 97.1, 96.3]) },
       ];
       const spreadsOut: any[] = [];
       for (const c of sorted.slice(0, 8) as any[]) {
@@ -2997,8 +3066,11 @@ export const Actions = {
       const dealTier = (d: any): number => d.listingUrl ? (d.tier ?? (d.discountPct != null && d.discountPct >= 15 ? 1 : 2)) : 0;
       const rocketFindIntel: any[] = [];
       for (const d of dealRows as any[]) {
-        if (d.passed === 1 || isPicClickRow(d) || !d.listingUrl || d.status === "gone" || d.status === "bought") continue;
-        const tier = dealTier(d);
+        if (d.passed === 1 || isPicClickRow(d) || d.status === "gone" || d.status === "bought") continue;
+        // Demo example deals carry no listing URL by design; Rocket
+        // still gets to argue against the sample case, labeled as such.
+        if (!d.listingUrl && d.isExample !== 1) continue;
+        const tier = d.isExample === 1 ? ((d.discountPct ?? 0) >= 15 ? 1 : 0) : dealTier(d);
         if (tier !== 1 && tier !== 2) continue;
         const term = d.subjectKey ? termByKey.get(d.subjectKey) : undefined;
         const cert = d.subjectKey && d.subjectKey.startsWith("owned-") ? d.subjectKey.slice(6) : null;
@@ -3027,8 +3099,10 @@ export const Actions = {
         const intelByDeal = new Map<number, any>(rocketFindIntel.map((r: any) => [r.dealId, r]));
         const newRows: any[] = [];
         for (const d of dealRows as any[]) {
-          if (d.passed === 1 || isPicClickRow(d) || !d.listingUrl || d.status === "gone" || d.status === "bought") continue;
-          const tier = dealTier(d);
+          if (d.passed === 1 || isPicClickRow(d) || d.status === "gone" || d.status === "bought") continue;
+          if (!d.listingUrl && d.isExample !== 1) continue;
+          const tier = d.isExample === 1 ? ((d.discountPct ?? 0) >= 15 ? 1 : 0) : dealTier(d);
+          if (d.isExample === 1 && tier !== 1) continue;
           if (!(tier === 1 || (d.askingUsd ?? 0) >= 150)) continue;
           if (haveDeal.has(d.id)) continue;
           const term = d.subjectKey ? termByKey.get(d.subjectKey) : undefined;
@@ -3096,7 +3170,7 @@ export const Actions = {
       }
       if (rocketFindIntel.length || rocketHoldingFlags.length) {
         journalOut.unshift({
-          scoutId: "rocket", title: "🚀 Intercepted transmission — Rocket Grunt", date: (sweepRows as any[])[0]?.sweptAt ?? "",
+          scoutId: "rocket", title: "🚀 Intercepted transmission — Rocket Grunt", date: (sweepRows as any[])[0]?.sweptAt ?? "2026-10-02",
           body: `Boss, the twerp's operation, audited: ${rocketFindIntel.length} active find(s) challenged with written bear cases${rocketHoldingFlags.length ? ` and ${rocketHoldingFlags.length} holding(s) failing the live-ask stress test (${rocketHoldingFlags.map((f: any) => `${f.name} — cheapest live ask ${f.pctUnder}% under held value`).join("; ")})` : " and no holding failing the live-ask stress test"}. Every claim cites its record — Rocket intel rides with the finds, and the full stress list sits in Risk. — R`,
           links: [{ label: "Risk — Rocket stress tests", href: "#v2-risk" }],
         });

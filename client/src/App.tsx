@@ -3842,7 +3842,7 @@ export function App() {
               <div>
                 <HoloSlab card={selected} reduced={todReduced} />
                 <div className="mt-4 grid gap-2 text-sm">
-                  <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Official value</p><p className="num text-xl font-semibold mt-1">{fmt(selected.effectiveUsd)}</p><p className="text-sm" style={{ color: "var(--dim)" }}>{selected.checkedUsd != null ? "From verified sales" : "Estimate, unverified"}</p></div>
+                  <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Official value</p><p className="num text-xl font-semibold mt-1">{fmt(selected.effectiveUsd)}</p><p className="text-sm" style={{ color: "var(--dim)" }}>{verifiedSales.length > 0 ? `From ${verifiedSales.length} verified sale${verifiedSales.length === 1 ? "" : "s"}` : "Estimate, unverified"}</p></div>
                   <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Vault estimate</p><p className="num text-xl font-semibold mt-1">{fmt(selected.vaultUsd)}</p></div>
                   <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Checked</p><p className="num text-xl font-semibold mt-1">{fmt(selected.checkedUsd)}</p>{selected.lastChecked && <p className="text-sm" style={{ color: "var(--dim)" }}>{selected.lastChecked}</p>}</div>
                   {/* POPULATION TILE (owner, Oct 13): part of this
@@ -3876,7 +3876,7 @@ export function App() {
                 </div>
               </div>
               <div className="min-w-0">
-            {(() => { const rf = (data?.v2.rocket.holdingFlags ?? []).find(f => f.cert === selected.cert); return rf ? <div className="quiet-panel mt-4 px-3 py-2 text-sm leading-relaxed" style={{ borderColor: "color-mix(in srgb, var(--sell) 45%, transparent)" }}><p className="flex items-center justify-between gap-3"><span>Cheapest live ask</span><strong className="num" style={{ color: "var(--sell)" }}>{fmt(rf.bestAsk)} · {rf.pctUnder.toFixed(1)}% under</strong></p></div> : null; })()}
+            {(() => { const rf = (data?.v2.rocket.holdingFlags ?? []).find(f => f.cert === selected.cert); return rf ? <div className="quiet-panel mt-4 px-3 py-2 text-sm leading-relaxed" style={{ borderColor: "color-mix(in srgb, var(--sell) 45%, transparent)" }}><p className="flex items-center justify-between gap-3"><span>Rocket stress test · cheapest ask</span><strong className="num" style={{ color: "var(--sell)" }}>{fmt(rf.bestAsk)} · {rf.pctUnder.toFixed(1)}% under</strong></p><p className="mt-1" style={{ color: "var(--dim)" }}>Rocket Grunt: the held value is not confirmed by the cheapest ask on file. An ask is not a sale, but this premium needs a verified print to defend it.</p></div> : null; })()}
             {(() => { const dec = decisionFor(selected, { verifiedSales: verifiedSales.length, changePct: cardSaleChange(selected.cert), sharePct: selected.effectiveUsd != null && base > 0 ? (selected.effectiveUsd / base) * 100 : null }); return (
               <div className="quiet-panel mt-4 p-4" role="group" aria-label={`Decision for ${selected.name}: ${selected.advisorCall} — pros and cons`}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -4538,7 +4538,7 @@ export function App() {
                   const pop = (v2?.pops ?? []).find(p => p.cert === chosen.cert);
                   const pump = (v2?.pump ?? []).find(p => p.cert === chosen.cert);
                   const maxBuyM = chosen.notes.match(/MAX BUY/i);
-                  const sourceLabel = chosen.checkedUsd != null ? "From verified sales" : "Estimate, unverified";
+                  const sourceLabel = vsales.length > 0 ? `From ${vsales.length} verified sale${vsales.length === 1 ? "" : "s"}` : "Estimate, unverified";
                   return (
                     <article className="rounded-2xl p-4" style={{ background: "var(--surface-alt)", border: "1.5px solid var(--accent)" }}>
                       <p className="kicker" style={{ color: "var(--dim)" }}>{chosen.status === "active" ? "Owned" : chosen.status} · Cert {chosen.cert}</p>
@@ -4608,8 +4608,8 @@ export function App() {
             <div className="rounded-2xl p-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
               <h3 className="font-display font-semibold">Portfolio index</h3>
               <p className="num text-3xl font-semibold mt-1">{(v2?.indices[0]?.value ?? 100).toFixed(1)}</p>
-              <p className="text-sm" style={{ color: "var(--dim)" }}>First snapshot = 100</p>
-              <div className="mt-3" style={{ height: 190 }} role="img" aria-label={`Line chart of the portfolio index, base 100 at the first snapshot. Current value ${(v2?.indices[0]?.value ?? 100).toFixed(1)}. Category indices have no history yet.`}>
+              <p className="text-sm" style={{ color: "var(--dim)" }}>First snapshot = 100 · demo sample history</p>
+              <div className="mt-3" style={{ height: 190 }} role="img" aria-label={`Line chart of the portfolio index, base 100 at the first snapshot. Current value ${(v2?.indices[0]?.value ?? 100).toFixed(1)}. Category indices below show sample history, with Modern down and the vintage categories up.`}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={(v2?.indices[0]?.points ?? []).map(p => ({ t: dayMs(p.date), portfolio: p.value }))} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
@@ -4693,7 +4693,7 @@ export function App() {
           </div>
           {/* ——— Round 4: Team Rocket holding stress tests ——— */}
           <div className="mt-4 rounded-2xl p-4" style={{ background: "var(--surface-2)", border: (v2?.rocket.holdingFlags ?? []).length ? "1px solid color-mix(in srgb, var(--sell) 45%, transparent)" : "1px solid var(--hairline)" }}>
-            <h3 className="font-display font-semibold inline-flex items-center gap-1">Stress test <Info label="the stress test">Compares each card with the cheapest live listing. A listing more than 8% below the held value raises a flag. A listing is an asking price, not a sale.</Info></h3>
+            <h3 className="font-display font-semibold inline-flex items-center gap-1">Rocket stress test <Info label="the stress test">Rocket Grunt compares each card with the cheapest listing on file. A listing more than 8% below the held value raises a flag. A listing is an asking price, not a sale.</Info></h3>
             {(v2?.rocket.holdingFlags ?? []).length > 0 ? (
               <div className="mt-3 grid gap-2">
                 {(v2?.rocket.holdingFlags ?? []).map(f => (
