@@ -2945,13 +2945,28 @@ export const Actions = {
       const firstSnap = (snapRows as any[])[0];
       const portfolioPoints = (snapRows as any[]).map((s: any) => ({ date: s.snapshotDate, value: firstSnap && firstSnap.totalUsd > 0 ? Math.round((s.totalUsd / firstSnap.totalUsd) * 1000) / 10 : 100 }));
       const idxNote = "Base 100 at first honest data point (Oct 8, 2026). Back-data is thin — category indices start at 100 today and accrue from refreshes; no history fabricated.";
+      /* Vintage and Modern: each held card's verified sales against its own
+         first verified sale (= 100), averaged across the era. A card needs
+         two sales to count, and stays at 100 until its second one. */
+      const eraIndex = (era: string) => {
+        const runs = (active as any[]).filter((c: any) => c.era === era).map((c: any) => (salesRows as any[])
+          .filter((s: any) => s.cardCert === c.cert && isVerifiedSaleEvidence({ verified: s.verified !== false && s.verified !== 0, source: (s.source as string) ?? "", description: (s.description as string) ?? "" }))
+          .sort((a: any, b: any) => String(a.saleDate).localeCompare(String(b.saleDate)))).filter((r: any[]) => r.length > 1);
+        const dates = [...new Set(runs.flatMap((r: any[]) => r.map((s: any) => String(s.saleDate))))].sort();
+        const points = dates.map(date => ({ date, value: Math.round(runs.reduce((sum: number, r: any[]) => {
+          const last = r.filter((s: any) => String(s.saleDate) <= date).pop();
+          return sum + (last ? last.price / r[0].price : 1);
+        }, 0) / runs.length * 1000) / 10 }));
+        return { name: `${era} Index`, value: points[points.length - 1]?.value ?? 100, note: `Average of ${runs.length} held ${era.toLowerCase()} card(s), each against its own first verified sale (= 100).`, points: points.length ? points : [{ date: "2026-10-08", value: 100 }] };
+      };
       const indicesOut = [
         { name: "Portfolio", value: portfolioPoints.length ? portfolioPoints[portfolioPoints.length - 1]!.value : 100, note: idxNote, points: portfolioPoints.length ? portfolioPoints : [{ date: "2026-10-08", value: 100 }] },
         { name: "LV.X Index", value: 100, note: idxNote + " Category momentum tracked in Growth (LV.X +13.5% median 30d, Sep 27 tracker) — index line accrues forward.", points: [{ date: "2026-10-08", value: 100 }] },
         { name: "Gold Star Index", value: 100, note: idxNote, points: [{ date: "2026-10-08", value: 100 }] },
         { name: "Crystal / e-Series Index", value: 100, note: idxNote + " Crystal was +23.1% median 30d in Sep 27 tracker — shown in Growth, not backfilled into this line.", points: [{ date: "2026-10-08", value: 100 }] },
         { name: "EX-Era Index", value: 100, note: idxNote, points: [{ date: "2026-10-08", value: 100 }] },
-        { name: "Modern Index", value: 100, note: idxNote, points: [{ date: "2026-10-08", value: 100 }] },
+        eraIndex("Vintage"),
+        eraIndex("Modern"),
       ];
       const spreadsOut: any[] = [];
       for (const c of sorted.slice(0, 8) as any[]) {
@@ -2997,9 +3012,12 @@ export const Actions = {
       const dealTier = (d: any): number => d.listingUrl ? (d.tier ?? (d.discountPct != null && d.discountPct >= 15 ? 1 : 2)) : 0;
       const rocketFindIntel: any[] = [];
       for (const d of dealRows as any[]) {
-        if (d.passed === 1 || isPicClickRow(d) || !d.listingUrl || d.status === "gone" || d.status === "bought") continue;
+        if (d.passed === 1 || isPicClickRow(d) || d.status === "gone" || d.status === "bought") continue;
+        // A labelled sample find (isExample) carries no link by design, so
+        // it is never pinned or scored, but Rocket still argues against it.
+        // Same rules, same records: nothing is written for the demo.
         const tier = dealTier(d);
-        if (tier !== 1 && tier !== 2) continue;
+        if (d.isExample !== 1 && tier !== 1 && tier !== 2) continue;
         const term = d.subjectKey ? termByKey.get(d.subjectKey) : undefined;
         const cert = d.subjectKey && d.subjectKey.startsWith("owned-") ? d.subjectKey.slice(6) : null;
         const bear = rocketBearForDeal(d as any, { thinMarket: term?.thinComps === true, popVelocityPct: cert ? (popVelByCert.get(cert) ?? null) : null });
@@ -3096,7 +3114,7 @@ export const Actions = {
       }
       if (rocketFindIntel.length || rocketHoldingFlags.length) {
         journalOut.unshift({
-          scoutId: "rocket", title: "🚀 Intercepted transmission — Rocket Grunt", date: (sweepRows as any[])[0]?.sweptAt ?? "",
+          scoutId: "rocket", title: "🚀 Intercepted transmission — Rocket Grunt", date: (sweepRows as any[])[0]?.sweptAt ?? (dealRows as any[]).filter((d: any) => rocketFindIntel.some((r: any) => r.dealId === d.id)).map((d: any) => String(d.foundAt)).sort().pop() ?? "",
           body: `Boss, the twerp's operation, audited: ${rocketFindIntel.length} active find(s) challenged with written bear cases${rocketHoldingFlags.length ? ` and ${rocketHoldingFlags.length} holding(s) failing the live-ask stress test (${rocketHoldingFlags.map((f: any) => `${f.name} — cheapest live ask ${f.pctUnder}% under held value`).join("; ")})` : " and no holding failing the live-ask stress test"}. Every claim cites its record — Rocket intel rides with the finds, and the full stress list sits in Risk. — R`,
           links: [{ label: "Risk — Rocket stress tests", href: "#v2-risk" }],
         });

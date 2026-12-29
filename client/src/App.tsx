@@ -492,6 +492,13 @@ function brief(text: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/* Where a card's value comes from. A checked price only counts as "from
+   verified sales" when at least one verified sale is on file. */
+function valueSource(card: { checkedUsd: number | null }, hasVerifiedSale: boolean): string {
+  if (card.checkedUsd == null) return "Estimate, unverified";
+  return hasVerifiedSale ? "From verified sales" : "Sample price, no sales on file";
+}
+
 /* One heading per section, its explanation one tap away. */
 function SectionHead({ title, info }: { title: string; info?: ReactNode }) {
   return (
@@ -3701,7 +3708,7 @@ export function App() {
                 <PixelSlabLogo size={34} />
                 <p className="font-display font-medium text-xl leading-none whitespace-nowrap" style={{ color: "var(--text)" }}>The Graded Vault</p>
               </div>
-              <nav ref={surfaceNavRef} aria-label="Main navigation — groups" onKeyDown={onSurfaceNavKey} className="order-3 w-full min-w-0 lg:order-2 lg:w-auto lg:flex-1">
+              <nav ref={surfaceNavRef} aria-label="Main navigation — groups" onKeyDown={onSurfaceNavKey} className="order-3 w-full min-w-0 xl:order-2 xl:w-auto xl:flex-1">
                 <ul className="flex items-center gap-2 justify-center overflow-visible pb-0">
                   {NAV_GROUPS.map(g => (
                     <li key={g.id} className="shrink-0">
@@ -3710,7 +3717,7 @@ export function App() {
                   ))}
                 </ul>
               </nav>
-              <div className="order-2 ml-auto flex items-center gap-2 shrink-0 lg:order-3">
+              <div className="order-2 ml-auto flex items-center gap-2 shrink-0 xl:order-3">
                 <DemoChip changes={demoChanges} onReset={resetDemo} />
                 <TownClockChip now={todNow} phase={todPhase} />
               </div>
@@ -3842,7 +3849,7 @@ export function App() {
               <div>
                 <HoloSlab card={selected} reduced={todReduced} />
                 <div className="mt-4 grid gap-2 text-sm">
-                  <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Official value</p><p className="num text-xl font-semibold mt-1">{fmt(selected.effectiveUsd)}</p><p className="text-sm" style={{ color: "var(--dim)" }}>{selected.checkedUsd != null ? "From verified sales" : "Estimate, unverified"}</p></div>
+                  <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Official value</p><p className="num text-xl font-semibold mt-1">{fmt(selected.effectiveUsd)}</p><p className="text-sm" style={{ color: "var(--dim)" }}>{valueSource(selected, (salesByCert.get(selected.cert) ?? []).some(s => s.verified))}</p></div>
                   <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Vault estimate</p><p className="num text-xl font-semibold mt-1">{fmt(selected.vaultUsd)}</p></div>
                   <div className="quiet-panel rounded-xl p-3"><p className="kicker" style={{ color: "var(--faint)" }}>Checked</p><p className="num text-xl font-semibold mt-1">{fmt(selected.checkedUsd)}</p>{selected.lastChecked && <p className="text-sm" style={{ color: "var(--dim)" }}>{selected.lastChecked}</p>}</div>
                   {/* POPULATION TILE (owner, Oct 13): part of this
@@ -4538,7 +4545,7 @@ export function App() {
                   const pop = (v2?.pops ?? []).find(p => p.cert === chosen.cert);
                   const pump = (v2?.pump ?? []).find(p => p.cert === chosen.cert);
                   const maxBuyM = chosen.notes.match(/MAX BUY/i);
-                  const sourceLabel = chosen.checkedUsd != null ? "From verified sales" : "Estimate, unverified";
+                  const sourceLabel = valueSource(chosen, vsales.length > 0);
                   return (
                     <article className="rounded-2xl p-4" style={{ background: "var(--surface-alt)", border: "1.5px solid var(--accent)" }}>
                       <p className="kicker" style={{ color: "var(--dim)" }}>{chosen.status === "active" ? "Owned" : chosen.status} · Cert {chosen.cert}</p>
@@ -4609,7 +4616,7 @@ export function App() {
               <h3 className="font-display font-semibold">Portfolio index</h3>
               <p className="num text-3xl font-semibold mt-1">{(v2?.indices[0]?.value ?? 100).toFixed(1)}</p>
               <p className="text-sm" style={{ color: "var(--dim)" }}>First snapshot = 100</p>
-              <div className="mt-3" style={{ height: 190 }} role="img" aria-label={`Line chart of the portfolio index, base 100 at the first snapshot. Current value ${(v2?.indices[0]?.value ?? 100).toFixed(1)}. Category indices have no history yet.`}>
+              <div className="mt-3" style={{ height: 190 }} role="img" aria-label={`Line chart of the portfolio index, base 100 at the first snapshot. Current value ${(v2?.indices[0]?.value ?? 100).toFixed(1)}. ${(v2?.indices ?? []).slice(1).filter(ix => ix.points.length > 1).map(ix => `${ix.name} ${ix.value.toFixed(1)}.`).join(" ")}`}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={(v2?.indices[0]?.points ?? []).map(p => ({ t: dayMs(p.date), portfolio: p.value }))} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
