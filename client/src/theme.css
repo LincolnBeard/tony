@@ -1,14 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap');
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
-/* Arial resized to Inter's widths, so text holds still when Inter loads. */
-@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 107.12%; ascent-override: 90.44%; descent-override: 22.52%; line-gap-override: 0%; }
+/* Arial resized to Manrope's widths, so text holds still when Manrope loads. */
+@font-face { font-family: "Manrope Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 102.64%; ascent-override: 103.86%; descent-override: 29.23%; line-gap-override: 0%; }
 
 /* One typeface. Body 20/16/14, fluid headings, medium by default and
    semibold at most: colour carries the hierarchy, not weight. The slab
    label is the one exception, it copies a real grading label. */
 @theme {
+  --default-transition-duration: .15s;
+  --default-transition-timing-function: cubic-bezier(.22, 1, .36, 1);
   --radius-2xl: 12px; --radius-xl: 8px; --radius-lg: 8px;
   --text-sm: 14px; --text-sm--line-height: 20px;
   --text-base: 16px; --text-base--line-height: 24px;
@@ -17,7 +19,7 @@
   --text-3xl: clamp(26px, 22px + 1vw, 36px); --text-3xl--line-height: 1.2;
   --text-4xl: clamp(32px, 28px + 1vw, 40px); --text-4xl--line-height: 1.15;
   --font-display: var(--font-sans);
-  --font-sans: "Inter", "Inter Fallback", system-ui, sans-serif;
+  --font-sans: "Manrope", "Manrope Fallback", system-ui, sans-serif;
   --font-mono: var(--font-sans);
 }
 
@@ -52,11 +54,15 @@
   /* SHAPE: three corners (20 panel, 12 card, 8 control) plus pills, and
      one shadow for whatever floats. Slabs copy a real object and keep
      their own corners and shading. */
+  /* MOTION: one curve, two speeds. --quick for colour, opacity and press;
+     --move for anything that travels. The town keeps its own rhythm. */
+  --quick: .15s cubic-bezier(.22, 1, .36, 1);
+  --move: .3s cubic-bezier(.22, 1, .36, 1);
   --radius-control: 8px;
   --shadow: 0 12px 32px var(--panel-shadow);
   --radius-container: 20px;
   --radius-nested: 12px;
-  --gap-section: 20px;
+  --gap-section: 24px;
   --gap-group: 16px;
   --accent: #01cdfe;
   --accent-strong: #6fe3ff;
@@ -173,11 +179,11 @@ body {
   border-radius: var(--radius-container);
   position: relative;
 }
-.slab-hover { transition: border-color .18s ease, transform .18s ease; }
+.slab-hover { transition: border-color var(--quick), transform var(--quick); }
 /* Detail-page Back: a borderless text button on the backdrop (no
    container, no persistent border) — hover/press brighten only.
    Keyboard focus keeps the global :focus-visible outline. */
-.back-link { background: transparent; border: none; color: var(--accent-ink); cursor: pointer; transition: filter .15s ease; }
+.back-link { background: transparent; border: none; color: var(--accent-ink); cursor: pointer; transition: filter var(--quick); }
 .back-link:hover { filter: brightness(1.3); }
 .back-link:active { filter: brightness(1.5); }
 .slab-hover:hover { border-color: var(--accent-strong); }
@@ -298,7 +304,7 @@ html[data-ui-theme="dark"] .town-bg[data-phase="dusk"] { background: #3a2058; }
      gaps are 0 and this is the ordinary safe-area anchor. Width is
      capped in dvw (dynamic viewport) units, never vw. */
   position: fixed; right: max(14px, calc(env(safe-area-inset-right, 0px) + var(--vv-gap-right, 0px))); bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--vv-gap-bottom, 0px)); z-index: 60;
-  display: flex; gap: 6px; pointer-events: auto;
+  display: flex; gap: 8px; pointer-events: auto;
   /* Floating-chrome rule (owner, Oct 14): the cluster may never
      extend past the viewport edge at any width — capped to the
      viewport minus the gutters, wrapping inside itself. */
@@ -306,12 +312,12 @@ html[data-ui-theme="dark"] .town-bg[data-phase="dusk"] { background: #3a2058; }
   box-sizing: border-box;
 }
 .roam-toggle button {
-  border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 500; white-space: nowrap;
+  border-radius: 999px; padding: 8px 16px; font-size: 14px; font-weight: 500; white-space: nowrap;
   background: var(--bubble-bg); color: var(--text); border: 1px solid var(--border);
   box-shadow: var(--shadow); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
 }
 /* Stacked at every width so the pair fits the page margin. */
-.roam-toggle { flex-direction: column; align-items: flex-end; flex-wrap: nowrap; transition: opacity .2s ease, visibility .2s; }
+.roam-toggle { flex-direction: column; align-items: flex-end; flex-wrap: nowrap; transition: opacity var(--quick), visibility .15s; }
 .roam-toggle[data-covered="1"] { opacity: 0; visibility: hidden; }
 .roam-toggle button:hover { border-color: var(--accent-strong); }
 /* ——— Collection grade + call grid (owner fix, Oct 15, 2026 — THIRD
@@ -347,13 +353,13 @@ html[data-ui-theme="dark"] .town-bg[data-phase="dusk"] { background: #3a2058; }
 @media (max-width: 640px) {
   .roam-layer .pixel-sprite { width: 40px !important; height: 40px !important; }
   .roam-layer .scout-shadow { width: 26px; }
-  .roam-layer .scout-bubble { max-width: 180px; padding: 6px 8px; }
+  .roam-layer .scout-bubble { max-width: 180px; padding: 4px 8px; }
 }
 .scout-bubble {
   position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(calc(-50% + var(--bubble-x, 0px)));
   width: max-content; max-width: min(210px, calc(100dvw - 28px)); z-index: 3;
   background: var(--bubble-bg); border: 1px solid var(--border); border-radius: var(--radius-nested);
-  padding: 6px 10px; font-size: 14px; line-height: 1.35; color: var(--text);
+  padding: 8px; font-size: 14px; line-height: 1.35; color: var(--text);
   box-shadow: var(--shadow);
   /* Bubbles are gated by the roam loop (data-bubble): shown only in free
      town space, during a pin celebration, or an edge peek — never over
@@ -387,7 +393,7 @@ main { overflow-x: clip; }
    content never jumps. Focus inside the strip forces it visible
    (keyboard-safe), and reduced motion makes the toggle instant. */
 .tod-root .command-strip {
-  transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1), border-color 1.4s ease, box-shadow 1.4s ease;
+  transition: transform var(--move), border-color 1.4s ease, box-shadow 1.4s ease;
   will-change: transform;
 }
 .command-strip.cmd-hidden { transform: translateY(calc(-100% - env(safe-area-inset-top, 0px) - 22px)); }
@@ -700,13 +706,12 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
    (20px desktop / 16px mobile). */
 .stat-group { display: grid; grid-template-columns: 1fr 1fr; }
 .stat-group > button {
-  padding: 20px; text-align: left; width: 100%; min-height: 44px;
+  padding: 16px; text-align: left; width: 100%; min-height: 44px;
   background: transparent; border: 0; color: var(--text); font-family: inherit; cursor: pointer;
 }
 .stat-group > button:nth-child(odd) { border-right: 1px solid var(--hairline); }
 .stat-group > button:nth-child(-n+2) { border-bottom: 1px solid var(--hairline); }
 .stat-group > button:hover { background: var(--row-hover); }
-@media (max-width: 767px) { .stat-group > button { padding: 16px; } }
 /* Desktop: the four stats share one row. */
 @media (min-width: 1024px) {
   .stat-group { grid-template-columns: repeat(4, 1fr); }
@@ -714,11 +719,11 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
   .stat-group > button:not(:last-child) { border-right: 1px solid var(--hairline); }
 }
 .glass-pill {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 8px;
   background: var(--delta-bg); color: var(--delta-ink);
   -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--glass-edge); border-radius: 999px;
-  padding: 6px 12px; font-size: 14px; font-weight: 600; white-space: nowrap;
+  padding: 4px 12px; font-size: 14px; font-weight: 600; white-space: nowrap;
 }
 /* The floating chart price-callout pill was REMOVED (phase 2, owner:
    it duplicated the hero total and could show a stale snapshot
@@ -741,26 +746,26 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 /* Close control: a clear-glass pill in the header baseline (phase 2 —
    the floating corner circle-X is gone). ≥44px target. */
 .launcher-close {
-  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex: none;
+  display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex: none;
   min-height: 44px; padding: 8px 16px; border-radius: 999px; cursor: pointer;
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--glass-edge); color: var(--text);
   font-family: inherit; font-size: 14px; font-weight: 500;
-  transition: background .15s ease, border-color .15s ease;
+  transition: background var(--quick), border-color var(--quick);
 }
 .launcher-close:hover { background: var(--hover-bg); }
 .launcher-close:active { background: var(--press-bg); }
-.launcher-desktop { width: min(720px, 100%); margin: 10px auto 16px; }
-.launcher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.launcher-desktop { width: min(720px, 100%); margin: 8px auto 16px; }
+.launcher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .launcher-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .launcher-tile {
-  display: flex; flex-direction: column; gap: 10px; text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; gap: 8px; text-align: left; cursor: pointer;
   min-height: 44px; border-radius: var(--radius-nested); padding: 16px;
   background: var(--surface-alt);
   border: 1px solid var(--glass-edge);
   color: var(--text); font-family: inherit;
-  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  transition: transform var(--quick), box-shadow var(--quick), border-color var(--quick);
 }
 .launcher-tile:hover { background: color-mix(in srgb, var(--surface-alt) 88%, white); }
 .launcher-tile:active { background: var(--press-bg); }
@@ -799,17 +804,17 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
     left: 0; right: 0; width: auto; margin: 0;
     bottom: calc(80px + env(safe-area-inset-bottom, 0px));
     border-radius: var(--radius-container) var(--radius-container) 0 0; border-left: none; border-right: none; border-bottom: none;
-    padding: 14px 12px 12px;
+    padding: 12px;
     max-height: min(64vh, 480px);
     touch-action: none; user-select: none; -webkit-user-select: none;
-    transition: transform .28s cubic-bezier(.32,.72,0,1);
+    transition: transform var(--move);
   }
-  .launcher-scrim { transition: opacity .2s ease-out; }
+  .launcher-scrim { transition: opacity var(--quick); }
   .sheet-handle { display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 999px; background: var(--faint); }
   .launcher-grid, .launcher-grid.cols-2 { display: flex; flex-direction: column; gap: 8px; }
   .launcher-tile {
     flex-direction: row; align-items: center; gap: 12px;
-    width: 100%; min-height: 56px; padding: 10px 12px; border-radius: var(--radius-nested);
+    width: 100%; min-height: 56px; padding: 8px 12px; border-radius: var(--radius-nested);
   }
   .launcher-tile .lt-ic { width: 44px; height: 44px; flex: none; }
   .launcher-tile .lt-ic svg { width: 24px; height: 24px; }
@@ -871,8 +876,8 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
    do not change layout size. Phone: both columns share the exact
    same calc() width and the same aspect-ratio, so all four heights
    are identical there too (staircase offset is margin, not size). */
-.slab-fan { display: flex; justify-content: center; align-items: flex-start; gap: 16px; padding: 6px 4px 10px; margin-top: 20px; }
-.slab-fan .gslab { flex: 0 0 200px; width: 200px; aspect-ratio: 200 / 352; position: relative; transition: transform .38s cubic-bezier(.22,.68,.32,1); }
+.slab-fan { display: flex; justify-content: center; align-items: flex-start; gap: 16px; padding: 8px 4px; margin-top: 24px; }
+.slab-fan .gslab { flex: 0 0 200px; width: 200px; aspect-ratio: 200 / 352; position: relative; transition: transform var(--move); }
 .slab-fan .fan-0 { transform: translateY(-2px) perspective(720px) rotateX(var(--frx, 0deg)) rotateY(var(--fry, 0deg)) scale(var(--fsc, 1)); z-index: 3; }
 .slab-fan .fan-1 { transform: rotate(-2.2deg) translateY(8px) perspective(720px) rotateX(var(--frx, 0deg)) rotateY(var(--fry, 0deg)) scale(var(--fsc, 1)); z-index: 2; }
 .slab-fan .fan-2 { transform: rotate(2deg) translateY(8px) perspective(720px) rotateX(var(--frx, 0deg)) rotateY(var(--fry, 0deg)) scale(var(--fsc, 1)); z-index: 2; }
@@ -882,7 +887,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
    the pointer; the sheen sweeps from the pointer vars GradedSlab
    writes. Keyboard focus gets the same grow (no rotation).
    Reduced motion: no grow, no sheen, no transition. */
-.slab-fan .gslab:hover { --fsc: 1.045; z-index: 8; transition: transform .14s ease-out; }
+.slab-fan .gslab:hover { --fsc: 1.045; z-index: 8; transition: transform var(--quick); }
 .slab-fan .gslab:focus-visible { --fsc: 1.045; z-index: 8; }
 .slab-fan .gslab::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 38%), rgba(255,255,255,.26), transparent 46%); opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 .slab-fan .gslab:hover::after, .slab-fan .gslab:focus-visible::after { opacity: 1; }
@@ -894,8 +899,8 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 @media (max-width: 767px) {
   .slab-fan { flex-wrap: wrap; gap: 12px; justify-content: center; }
   .slab-fan .gslab, .slab-fan .fan-0, .slab-fan .fan-1, .slab-fan .fan-2, .slab-fan .fan-3 { flex: 0 0 calc(50% - 6px); width: calc(50% - 6px); aspect-ratio: 200 / 362; transform: none; padding: 7px; }
-  .slab-fan .fan-1 { margin-top: 22px; }
-  .slab-fan .fan-3 { margin-top: 22px; }
+  .slab-fan .fan-1 { margin-top: 24px; }
+  .slab-fan .fan-3 { margin-top: 24px; }
   .slab-fan .glabel .l-name { font-size: 11px; }
   .slab-fan .glabel .gnum { font-size: 17px; }
 }
@@ -943,7 +948,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
    No visible edges: four feathered stops, nothing harder. */
 /* Data screens (Deals, Vault, Insights, card detail) turn the town down
    so tables read first. Home, Scouts and the Town page keep it vivid. */
-.backdrop-calm { position: absolute; inset: 0; background: #100726; opacity: 0; transition: opacity .4s ease; }
+.backdrop-calm { position: absolute; inset: 0; background: #100726; opacity: 0; transition: opacity var(--move); }
 .town-backdrop[data-calm="true"] .backdrop-calm { opacity: .66; }
 @media (prefers-reduced-motion: reduce) { .backdrop-calm { transition: none; } }
 .backdrop-vignette {
@@ -995,14 +1000,14 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 @media (max-width: 767px) {
   /* ONE height token for the mobile chrome pair (owner, Oct 13):
      the nav capsule's height and the Show Mode camera FAB's diameter
-     both derive from --capsule-h (62px = 48px slots + 6px padding
+     both derive from --capsule-h (58px = 48px slots + 4px padding
      top/bottom + 2px border), so the circle can never drift taller
      or shorter than the capsule again. */
-  .tod-root { --capsule-h: 62px; }
+  .tod-root { --capsule-h: 58px; }
   .mobile-tab-bar {
     left: 12px; right: 88px; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     height: var(--capsule-h); box-sizing: border-box;
-    border-radius: 999px; padding: 6px;
+    border-radius: 999px; padding: 4px;
     background: var(--capsule-bg);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
@@ -1061,7 +1066,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 .nav-pill {
   background: rgba(255,255,255,.04); color: var(--nav-ink);
   border: 1px solid var(--chrome-edge);
-  transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease;
+  transition: background var(--quick), color var(--quick), border-color var(--quick), box-shadow var(--quick);
 }
 .nav-pill:hover { background: var(--hover-bg); color: var(--nav-ink); border-color: var(--chrome-edge); }
 .nav-pill:active { background: var(--press-bg); }
@@ -1071,7 +1076,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 .nav-pill[aria-current="page"]:hover { background: var(--sel-bg-hover); color: var(--sel-ink); }
 .mobile-nav-btn {
   color: var(--nav-ink); background: transparent; border-radius: 999px;
-  transition: background .16s ease, color .16s ease;
+  transition: background var(--quick), color var(--quick);
 }
 .mobile-nav-btn:hover { background: var(--hover-bg); }
 .mobile-nav-btn:active { background: var(--press-bg); }
@@ -1090,7 +1095,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
    kept screenshotting. Stylesheet-vs-stylesheet, the more specific
    .holo-bleed .holo-persp rule inside the phone media query wins. */
 .holo-persp { width: min(300px, 100%); }
-.slab-hover { transition: border-color .16s ease, background .16s ease; }
+.slab-hover { transition: border-color var(--quick), background var(--quick); }
 .slab-hover:hover { border-color: var(--sel-edge); }
 /* Fallback ONLY where backdrop-filter is unavailable: glass surfaces
    fall back to the solid tokens so text pairings hold. Where blur
@@ -1133,7 +1138,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 
 /* ——— SKIP LINK, INFO NOTE, FIRST-LOAD SKELETON ——— */
 .skip-link {
-  position: fixed; left: 16px; top: -64px; z-index: 100; padding: 12px 20px; border-radius: 999px;
+  position: fixed; left: 16px; top: -64px; z-index: 100; padding: 12px 16px; border-radius: 999px;
   background: var(--accent); color: var(--ink-on-fill); font-size: 14px; font-weight: 600;
 }
 .skip-link:focus { top: 16px; }
@@ -1146,7 +1151,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 /* Phones: a full 44px target that adds no height to its line. */
 @media (max-width: 767px) { .info-btn { width: 44px; margin-block: -12px; } }
 /* A name with its info button beside it, never wrapped below. */
-.name-note { display: flex; align-items: flex-start; gap: 6px; line-height: 20px; }
+.name-note { display: flex; align-items: flex-start; gap: 8px; line-height: 20px; }
 .name-note > .info-btn { margin-block: -6px; }
 @media (max-width: 767px) { .name-note > .info-btn { margin-block: -12px; } }
 .info-btn:hover { color: var(--text); }
@@ -1158,10 +1163,10 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
   font: 400 14px/20px var(--font-sans); text-align: left; text-transform: none; letter-spacing: 0; white-space: normal;
 }
 .skeleton { background: var(--surface-2); border: 1px solid var(--panel-edge); border-radius: var(--radius-container); }
-.sk-bar { height: 48px; border-radius: 999px; margin-bottom: 16px; }
-.sk-hero { height: 349px; }
-.sk-stats { height: 115px; margin-top: 16px; }
-@media (max-width: 767px) { .sk-bar { display: none; } .sk-hero { height: 675px; } .sk-stats { height: 216px; } }
+.sk-bar { height: 56px; border-radius: 999px; margin-bottom: 16px; }
+.sk-hero { height: 343px; }
+.sk-stats { height: 109px; margin-top: 16px; }
+@media (max-width: 767px) { .sk-bar { display: none; } .sk-hero { height: 677px; } .sk-stats { height: 220px; } }
 
 /* ——— Notice — one short message, above the phone tab bar ——— */
 .notice-slot {
@@ -1172,7 +1177,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
   display: flex; align-items: center; gap: 8px; min-height: 52px; max-width: 100%; box-sizing: border-box;
   padding: 4px 16px; border-radius: 999px; pointer-events: auto;
   background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow);
-  font-size: 16px; font-weight: 500; transition: opacity .18s ease-out, transform .18s ease-out;
+  font-size: 16px; font-weight: 500; transition: opacity var(--quick), transform var(--move);
 }
 @starting-style { .notice { opacity: 0; transform: translateY(8px); } }
 .notice-undo {
@@ -1201,7 +1206,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 .sheet-dialog::backdrop { background: none; }
 .sheet-dialog .launcher-scrim { touch-action: none; }
 .launcher-panel.launcher-mobile.filter-sheet {
-  bottom: 0; max-height: 90dvh; padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  bottom: 0; max-height: 90dvh; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 .filter-chip { min-height: 44px; min-width: 52px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; }
 .filter-done {
@@ -1217,7 +1222,7 @@ h1, h2, h3, h4 { text-wrap-style: balance; }
 /* ——— Press feedback for every button without its own. Wide rows tint
    instead of shrinking. `scale` is separate from transform, so tilts and
    sheets are untouched. ——— */
-:where(button) { transition: scale .15s ease-out, background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out, opacity .15s ease-out, filter .15s ease-out; }
+:where(button) { transition: scale var(--quick), background-color var(--quick), border-color var(--quick), color var(--quick), opacity var(--quick), filter var(--quick); }
 button:active:not(:disabled, .card-row, .launcher-tile, .stat-group > button) { scale: .97; }
 :is(.card-row, .stat-group > button):active { background: var(--press-bg) !important; }
 @media (prefers-reduced-motion: reduce) {
