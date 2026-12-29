@@ -42,19 +42,14 @@
    and function declarations, so there is almost nothing here TO
    fail), or Vercel never routing to it at all.
 
-   Database: a REMOTE libsql (Turso) database via env vars
-   DATABASE_URL + DATABASE_AUTH_TOKEN — a serverless function has no
-   durable local disk, so the standalone server's file DB cannot work
-   here. Cold starts open the connection lazily (cached per warm
-   instance), apply the migrations only if the tables are absent,
-   and the actions' ensure* functions then seed the demo vault on
-   first read. See README → Deploying → Vercel.
+   Database: none to set up. On Vercel every request runs on its own
+   in-memory copy of the demo seed (server/src/sandbox.ts), so visitors
+   cannot change what others see. DEMO_SANDBOX=0 plus DATABASE_URL and
+   DATABASE_AUTH_TOKEN switches back to one shared libsql database.
    ===================================================================== */
 
 export const config = {
-  // Seeding a brand-new database (schema + demo seed inserts) happens
-  // inside the first getPortfolio call; give cold starts headroom
-  // within the Hobby tier's cap. Runtime is Vercel's Node.js default.
+  // Headroom for a cold start that also seeds a shared database.
   maxDuration: 60,
 };
 
@@ -84,9 +79,8 @@ export async function POST(req: Request): Promise<Response> {
     // '/var/task/server/src/host'" in production even though the file
     // was bundled. TypeScript (bundler resolution) and Bun both map
     // this ".js" specifier back to the host.ts source.
-    const { getDb, handleActionsRequest } = await import("../server/src/host.js");
-    const { db } = await getDb();
-    return await handleActionsRequest(req, db);
+    const { handleActionsRequest } = await import("../server/src/host.js");
+    return await handleActionsRequest(req);
   } catch (e) {
     return errorResponse(e);
   }

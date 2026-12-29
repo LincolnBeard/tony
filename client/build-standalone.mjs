@@ -77,4 +77,13 @@ if (needsPdfjsAssets) {
   );
 }
 
+// The app lives at the site root. On a mistyped deep path (/a/b/c) the base
+// keeps asset URLs working, and the script flattens the path to one level so
+// ./actions, which follows the page address, still reaches the server.
+const page = join(OUTDIR, "index.html");
+await Bun.write(page, (await Bun.file(page).text()).replace("<head>", '<head>\n    <base href="/" />\n    <script>if (location.pathname.lastIndexOf("/") > 0) history.replaceState(null, "", "/" + location.pathname.split("/").filter(Boolean).join("-"));</script>'));
+
+// The link-preview image keeps a fixed name: index.html points at it by URL.
+await cp("./client/social.jpg", join(OUTDIR, "social.jpg"));
+
 console.log(`Client built → ${OUTDIR} (${result.outputs.length} outputs)`);

@@ -13,7 +13,7 @@ export const RAW_ART: Record<string, string> = {
   "1:5": "/card-art/base3/4.png", // Dragonite — Fossil 4/62
   "1:6": "/card-art/base1/10.png", // Mewtwo — Base Set 10/102
   "2:0": "/card-art/sv3pt5/199.png", // Charizard ex — 151 199/165
-  "2:1": "/card-art/sv3pt5/216.png", // Mew ex — 151 216/165
+  "2:1": "/card-art/sv3pt5/205.png", // Mew ex — 151 205/165
   "2:2": "/card-art/swsh7/215.png", // Umbreon VMAX — Evolving Skies 215/203
   "2:3": "/card-art/swsh8/271.png", // Gengar VMAX — Fusion Strike 271/264
   "2:4": "/card-art/sv8pt5/167.png", // Eevee ex — Prismatic Evolutions 167/131

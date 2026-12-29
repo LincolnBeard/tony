@@ -52,13 +52,30 @@
 import { existsSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { ROOT, getDb, handleActionsRequest } from "./src/host.js";
+import { sandboxEnabled } from "./src/sandbox.js";
 
 const CLIENT_DIST = join(ROOT, "client", "dist");
 const PORT = Number(process.env.PORT ?? 4173);
 
 /* Eagerly open + migrate the database at boot (fail fast), exactly as
    the pre-refactor server did; the shared getter caches the handle. */
-const { db, description } = await getDb();
+const description = sandboxEnabled() ? "none — in-memory demo seed per request (DEMO_SANDBOX)" : (await getDb()).description;
+
+/* ——— Card art ———
+   Same path as the vercel.json rewrite, so art also loads locally. Only
+   card image paths are forwarded; anything else is a 404. */
+const ART_PATH = /^\/card-art\/([a-z0-9]+\/[A-Za-z0-9]+\.png)$/;
+async function serveCardArt(pathname: string): Promise<Response> {
+  const file = ART_PATH.exec(pathname)?.[1];
+  if (!file) return new Response("Not Found", { status: 404 });
+  try {
+    const art = await fetch(`https://images.pokemontcg.io/${file}`);
+    if (!art.ok) return new Response("Card art unavailable", { status: art.status });
+    return new Response(art.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+  } catch {
+    return new Response("Card art unavailable", { status: 502 });
+  }
+}
 
 /* ——— Static client ——— */
 function serveStatic(pathname: string): Response {
@@ -86,8 +103,9 @@ const server = Bun.serve({
     const url = new URL(req.url);
     if (url.pathname === "/actions") {
       if (req.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
-      return handleActionsRequest(req, db);
+      return handleActionsRequest(req);
     }
+    if (req.method === "GET" && url.pathname.startsWith("/card-art/")) return serveCardArt(url.pathname);
     if (req.method === "GET" || req.method === "HEAD") return serveStatic(url.pathname);
     return new Response("Method Not Allowed", { status: 405 });
   },

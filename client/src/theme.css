@@ -1,19 +1,26 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap');
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
+/* Arial resized to Manrope's widths, so text holds still when Manrope loads. */
+@font-face { font-family: "Manrope Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 102.64%; ascent-override: 103.86%; descent-override: 29.23%; line-gap-override: 0%; }
+
+/* One typeface. Body 20/16/14, fluid headings, medium by default and
+   semibold at most: colour carries the hierarchy, not weight. The slab
+   label is the one exception, it copies a real grading label. */
 @theme {
-  --text-xs: 12px; --text-xs--line-height: 16px;
+  --default-transition-duration: .15s;
+  --default-transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+  --radius-2xl: 12px; --radius-xl: 8px; --radius-lg: 8px;
   --text-sm: 14px; --text-sm--line-height: 20px;
   --text-base: 16px; --text-base--line-height: 24px;
-  --text-lg: 18px; --text-lg--line-height: 28px;
   --text-xl: 20px; --text-xl--line-height: 28px;
-  --text-2xl: 24px; --text-2xl--line-height: 32px;
-  --text-3xl: 30px; --text-3xl--line-height: 36px;
-  --text-4xl: 36px; --text-4xl--line-height: 40px;
-  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --text-2xl: clamp(24px, 21px + 0.8vw, 32px); --text-2xl--line-height: 1.25;
+  --text-3xl: clamp(26px, 22px + 1vw, 36px); --text-3xl--line-height: 1.2;
+  --text-4xl: clamp(32px, 28px + 1vw, 40px); --text-4xl--line-height: 1.15;
+  --font-display: var(--font-sans);
+  --font-sans: "Manrope", "Manrope Fallback", system-ui, sans-serif;
+  --font-mono: var(--font-sans);
 }
 
 /* ——— VAPOR VAULT — tech / vaporwave / Pokémon ———
@@ -27,40 +34,35 @@
    states; vapor pink/cyan never sit where they'd read as gain/loss.
    <html data-ui-theme> is forced to "dark" by the pre-paint script
    in index.html and by the app, regardless of the OS
-   prefers-color-scheme. The Day Vapor token definitions are kept
-   in this file (html[data-ui-theme="light"] blocks) purely as an
-   archive — NOTHING binds to them: the attribute is never set to
-   "light", and no media query selects them. The town's own
-   day/night clock keeps running as the world layer underneath —
-   panels follow Night Vapor, never the town sky. */
+   prefers-color-scheme. There is no light palette. The
+   town's own day/night clock keeps running underneath. */
 :root {
   color-scheme: dark;
   --bg: #160a30;
   --bg-deep: #100622;
-  /* CONTAINER REBUILD — Apple pattern (Oct 13, 2026, §P): content
-     containers are NEUTRAL standard material — near-neutral charcoal
-     with only a whisper of violet (B exceeds R by ~4-6 points, vs the
-     old full-violet fills where B exceeded R by 30+). Lightness ladder
-     by importance: hero highest, primary panels mid, quiet panels
-     lowest. Label tones (--text/--dim/--faint) carry hierarchy inside
-     containers, not surface tint. */
-  --surface: #252331;
-  --surface-2: #1f1e29;
-  --surface-alt: #2c2a38;
+  /* PANELS: indigo from the same family as the page. Each nested step
+     is a little lighter: panel, card in a panel, chip or box in a card. */
+  --surface: #211a38;
+  --surface-2: #292045;
+  --surface-alt: #342a55;
   --glass: rgba(235, 228, 255, 0.045);
   --text: #f4f0ff;
   --dim: #b6aad4;
   --faint: #a08fc9;
-  --border: #3b3847;
+  --border: #453a68;
   --hairline: rgba(230, 220, 255, 0.10);
-  /* RADIUS + SPACING TOKENS (§P): ONE container radius — 20px
-     desktop / 18px mobile. Nested elements: radius = container
-     radius − the inset padding between them (e.g. a row inset 8px
-     inside a panel takes 12px / 10px). Spacing rhythm: section gaps
-     20px desktop / 16px mobile; within-group gaps 16px / 12px. */
+  /* SHAPE: three corners (20 panel, 12 card, 8 control) plus pills, and
+     one shadow for whatever floats. Slabs copy a real object and keep
+     their own corners and shading. */
+  /* MOTION: one curve, two speeds. --quick for colour, opacity and press;
+     --move for anything that travels. The town keeps its own rhythm. */
+  --quick: .15s cubic-bezier(.22, 1, .36, 1);
+  --move: .3s cubic-bezier(.22, 1, .36, 1);
+  --radius-control: 8px;
+  --shadow: 0 12px 32px var(--panel-shadow);
   --radius-container: 20px;
   --radius-nested: 12px;
-  --gap-section: 20px;
+  --gap-section: 24px;
   --gap-group: 16px;
   --accent: #01cdfe;
   --accent-strong: #6fe3ff;
@@ -71,9 +73,10 @@
   --red: #ff5a48;
   --sell: #ff6a4d;
   --hold: #3fb68f;
-  --teal: #01cfe8;
+  --hold-ink: #6fdcb8;
+  --teal: var(--accent);
   --trim: #ffd94d;
-  --radius: 14px;
+  --gold: #f2c14e;
   --panel-shadow: rgba(5, 2, 16, 0.55);
   /* STANDARD MATERIAL — CONTENT LAYER (HIG reconciliation,
      Oct 13, 2026): Apple's rule — "Don't use Liquid Glass in the
@@ -82,49 +85,32 @@
      matte fill + one hairline border. The town does NOT bleed
      through them; readability is intrinsic to the fill, in every
      backdrop phase. (Supersedes the town-backed-glass stops.) */
-  /* Neutral standard material ladder (§P): hero (.slab) highest,
-     primary content (.slab-t, .quiet-panel) mid, quiet/secondary
-     (.slabz) lowest. Regular-to-thick: fully opaque stops chosen for
-     text contrast over the busy town backdrop. Measured on the hero
-     mid-stop #26242f: --text #f4f0ff ≈ 14.8:1 · --dim #b6aad4 ≈ 7.4:1
-     · --faint #a08fc9 ≈ 5.3:1 — every tone ≥4.5:1 on every ladder
-     step (lowest step #1b1a23: text ≈15.9, dim ≈7.9, faint ≈5.7). */
-  --slab-1: #2d2b38;
-  --slab-2: #26242f;
-  --slab-3: #211f29;
+  --slab-1: #251d40;
+  --slab-2: #211a38;
+  --slab-3: #1d1732;
   /* Zebra striping (Oct 9): odd rows sit ONE step darker than the panel
      base in Night Vapor (a deep violet-black wash over the slab
      gradient); hover/focus is a stronger pink step so it always reads
      apart from the zebra shade. --slabz-* are the equivalent darker
      slab stops for card-style lists (watchlist). */
-  --row-zebra: rgba(5, 1, 16, 0.42);
+  --row-zebra: rgba(8, 3, 26, 0.30);
   --row-hover: rgba(1, 205, 254, 0.13);
-  --slabz-1: #201e28;
-  --slabz-2: #1b1a23;
-  --slabz-3: #17161f;
-  --slab-t1: #282631;
-  --slab-t2: #23222c;
-  --slab-t3: #1e1d26;
+  --slabz-1: #1e1734;
+  --slabz-2: #1c1530;
+  --slabz-3: #19132b;
+  --slab-t1: #251d40;
+  --slab-t2: #211a38;
+  --slab-t3: #1d1732;
   /* Hairline only (HIG pass): one 1px border, white at low alpha.
      No bevel, no multi-layer rim, no phase-coloured glint. */
   --panel-edge: rgba(235, 225, 255, 0.14);
-  --sheet-bg: #1c1b24;
-  --bubble-bg: #2c2a38;
-  --th-bg: #252331;
-  /* ——— DESIGN PASS (Oct 13, remedy #10) — measured AA tokens ———
-     Chart ticks: #cfc4ec on the neutral panel (#252331) = 9.9:1.
-     Recharts tooltips pair a near-black ground with vault-white text
-     = 15.01:1. --accent-text is the hot-pink family's TEXT variant
-     (#ff9ad5 on the panel = 8.88:1); bright #ff71ce stays for fills.
-     --ask-text / --cert-text replace fixed #8fa3bf / #b8a888 label
-     colours that failed on Day Vapor. --ink-on-fill is the ink for
-     text sitting ON hold/sell/trim/red fills: midnight violet here
-     (7.25 / 6.48 / 13.35 / 5.95:1), white in Day Vapor where those
-     fills are the deeper variants (5.34 / 5.36 / 4.86 / 4.97:1). */
+  --sheet-bg: #1c1530;
+  --bubble-bg: #342a55;
+  --th-bg: #292045;
   --chart-tick: #cfc4ec;
-  --tooltip-bg: #1c1d23;
+  --tooltip-bg: #150e28;
   --tooltip-text: #f4f0ff;
-  --tooltip-border: #3b3847;
+  --tooltip-border: #453a68;
   --accent-text: #6fe3ff;
   --ask-text: #9db4d6;
   --cert-text: #c9b995;
@@ -135,71 +121,12 @@
   --space-border: var(--border);
   --space-accent: var(--accent);
 }
-html[data-ui-theme="light"] {
-  color-scheme: light;
-  --bg: #f4effc;
-  --bg-deep: #eae2f8;
-  --surface: #fdfcff;
-  --surface-2: #f4eefc;
-  --surface-alt: #ece3fa;
-  --glass: rgba(58, 28, 110, 0.045);
-  --text: #2a1650;
-  --dim: #5d4c86;
-  --faint: #6f5c96;
-  --border: #d9cdf3;
-  --hairline: rgba(42, 22, 80, 0.10);
-  --accent: #01cdfe;
-  --accent-strong: #007a99;
-  --accent-ink: #00708c;
-  --accent-dim: rgba(1, 205, 254, 0.18);
-  --lavender: #8b46d9;
-  --lemon: #b8860b;
-  --red: #c8402a;
-  --sell: #c23a1e;
-  --hold: #147a52;
-  --teal: #0e7c8c;
-  --trim: #96690a;
-  --panel-shadow: rgba(58, 28, 110, 0.16);
-  --slab-1: rgba(253, 252, 255, 0.85);
-  --slab-2: rgba(247, 242, 253, 0.82);
-  --slab-3: rgba(243, 238, 252, 0.85);
-  /* Zebra striping, Day Vapor: the same relative step as Night Vapor —
-     a subtle violet tint darker than the pearl base; text/chips keep
-     AA contrast on both row shades. Hover is a stronger magenta step. */
-  --row-zebra: rgba(58, 28, 110, 0.07);
-  --row-hover: rgba(1, 205, 254, 0.14);
-  --slabz-1: rgba(238, 230, 250, 0.97);
-  --slabz-2: rgba(230, 218, 246, 0.96);
-  --slabz-3: rgba(224, 210, 242, 0.97);
-  --slab-t1: rgba(255, 255, 255, 0.79);
-  --slab-t2: rgba(250, 246, 255, 0.75);
-  --slab-t3: rgba(244, 238, 255, 0.79);
-  --panel-edge: rgba(255, 255, 255, 0.75);
-  --sheet-bg: #f8f4fe;
-  --bubble-bg: #ffffff;
-  --th-bg: #efe8fb;
-  /* Day Vapor AA text variants (design pass, Oct 13): bright vapor
-     colours stay for fills/borders/icons/large accents, but TEXT uses
-     the deepened family — #b3126f on the pearl surface = 6.36:1 (on
-     surface-2 #f4eefc = 5.72:1) where #ff71ce measured 2.42:1 and
-     --accent-strong #d6247f only 4.18:1 on tinted panels. Chart ticks
-     #57467e = 7.96:1 on the surface (7.16:1 on surface-2); tooltips
-     flip to white ground + deep-violet ink = 15.80:1. */
-  --chart-tick: #57467e;
-  --tooltip-bg: #ffffff;
-  --tooltip-text: #2a1650;
-  --tooltip-border: #d9cdf3;
-  --accent-text: #00708c;
-  --ask-text: #44597a;
-  --cert-text: #6d5c33;
-  --ink-on-fill: #ffffff;
-}
 /* PERMANENT NIGHT lock: the document always advertises a dark
    color scheme (scrollbars, form controls, overscroll), whatever
    the OS setting is. */
 html { color-scheme: dark; }
 body {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans); font-weight: 500;
   /* GLASS VAULT (phase 1): the page background is the VAPOR SKY —
      gradient + soft vapor glows (Night: deep violet #1A0B36 family).
      The pixel town is no longer the page background on data surfaces:
@@ -213,15 +140,6 @@ body {
     linear-gradient(180deg, #0A0420 0%, #1A0B36 38%, #24104E 72%, #2E1660 100%);
   background-attachment: fixed;
 }
-html[data-ui-theme="light"] body {
-  /* Day Vapor sky: lavender pastel. */
-  background:
-    radial-gradient(620px 320px at 88% -60px, rgba(1,205,254,.36), transparent 65%),
-    radial-gradient(720px 360px at 4% -80px, rgba(185,103,255,.32), transparent 65%),
-    radial-gradient(520px 280px at 52% 42%, rgba(255,251,150,.20), transparent 60%),
-    linear-gradient(180deg, #CDB4FF 0%, #E2D4FF 28%, #EFE8FF 54%, #FFF1D6 82%, #FFE9C4 100%);
-  background-attachment: fixed;
-}
 .font-display { font-family: var(--font-display); }
 .font-mono2 { font-family: var(--font-mono); }
 /* ——— WCAG 2.1 AA foundations ———
@@ -233,7 +151,7 @@ html[data-ui-theme="light"] body {
 :focus-visible {
   outline: 3px solid var(--accent-ink);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 /* Screen-reader-only (live regions, the h1, chart summaries) */
 .sr-only {
@@ -249,7 +167,7 @@ html[data-ui-theme="light"] body {
 .slab {
   background: linear-gradient(180deg, var(--slab-1), var(--slab-2) 55%, var(--slab-3));
   border: 1px solid var(--panel-edge);
-  box-shadow: 0 18px 40px var(--panel-shadow);
+  box-shadow: var(--shadow);
   border-radius: var(--radius-container);
   position: relative;
 }
@@ -257,34 +175,26 @@ html[data-ui-theme="light"] body {
 .town-readable {
   background: linear-gradient(180deg, var(--slab-1), var(--slab-2));
   border: 1px solid var(--panel-edge);
-  box-shadow: 0 14px 34px var(--panel-shadow);
+  box-shadow: var(--shadow);
   border-radius: var(--radius-container);
   position: relative;
 }
-/* Wooden town signpost (replaces the old boxed hunting-ground strip) */
-.town-signpost {
-  background: linear-gradient(180deg, rgba(59,38,18,0.95), rgba(43,27,12,0.95));
-  border: 2px solid #241605;
-  box-shadow: 0 14px 34px rgba(6,20,6,0.5), 0 2px 0 rgba(255,220,150,0.25) inset;
-  border-radius: 14px;
-  color: #ffe9bd;
-}
-.slab-hover { transition: border-color .18s ease, transform .18s ease; }
+.slab-hover { transition: border-color var(--quick), transform var(--quick); }
 /* Detail-page Back: a borderless text button on the backdrop (no
    container, no persistent border) — hover/press brighten only.
    Keyboard focus keeps the global :focus-visible outline. */
-.back-link { background: transparent; border: none; color: var(--accent-ink); cursor: pointer; transition: filter .15s ease; }
+.back-link { background: transparent; border: none; color: var(--accent-ink); cursor: pointer; transition: filter var(--quick); }
 .back-link:hover { filter: brightness(1.3); }
 .back-link:active { filter: brightness(1.5); }
 .slab-hover:hover { border-color: var(--accent-strong); }
 .kicker {
-  font-family: var(--font-mono);
-  font-size: 11px; font-weight: 600;
-  letter-spacing: 0.16em; text-transform: uppercase;
+  font-size: 14px; line-height: 20px; font-weight: 500;
 }
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; }
+strong { font-weight: 600; }
+.hero-value { font-size: clamp(48px, 36px + 3.4vw, 72px); line-height: 1; }
 @keyframes scoutPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
-.scout-dot { animation: scoutPulse 2.2s ease-in-out infinite; }
+.scout-dot { animation: scoutPulse 1.2s ease-in-out 1; }
 
 /* ——— FULL-PAGE PIXEL TOWN ———
    The town is the page background: a fixed layer behind every panel with
@@ -323,14 +233,11 @@ html[data-ui-theme="light"] body {
   border-color: var(--panel-edge);
 }
 .tod-root .slab {
-  box-shadow: 0 18px 40px var(--panel-shadow);
+  box-shadow: var(--shadow);
 }
 .tod-root .quiet-panel {
-  box-shadow: 0 10px 26px var(--panel-shadow);
+  box-shadow: var(--shadow);
 }
-/* Day Vapor: panel borders stay the lilac token (the warm phase edge is a
-   dark-desk tint) — panel readability always wins over the town sky. */
-html[data-ui-theme="light"] .tod-root .slab, html[data-ui-theme="light"] .tod-root .town-readable, html[data-ui-theme="light"] .tod-root .quiet-panel { border-color: var(--panel-edge); }
 /* ——— Town re-light per UI theme ———
    The town clock (phase) still runs the world layer; the UI theme re-lights
    it. Night Vapor: the town leans neon — deeper violet ground at night,
@@ -356,10 +263,6 @@ html[data-ui-theme="light"] .tod-root .slab, html[data-ui-theme="light"] .tod-ro
 .town-bg[data-phase="dusk"]::before, .town-bg[data-phase="golden"]::before, .town-bg[data-phase="dawn"]::before { opacity: 0.32; }
 html[data-ui-theme="dark"] .town-bg[data-phase="night"] { background: #241243; filter: saturate(1.12) hue-rotate(-6deg); }
 html[data-ui-theme="dark"] .town-bg[data-phase="dusk"] { background: #3a2058; }
-html[data-ui-theme="light"] .town-bg { filter: saturate(0.78) brightness(1.1); }
-html[data-ui-theme="light"] .town-bg::after { opacity: 0.3; }
-html[data-ui-theme="light"] .town-bg[data-phase="night"] { background: #7d94a8; }
-html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
 @media (prefers-reduced-motion: reduce) { .town-bg::before { transition: none; } }
 .tod-root[data-tod-instant="1"] .slab, .tod-root[data-tod-instant="1"] .town-readable { transition: none; }
 .tod-root[data-tod-instant="1"] ~ * .town-bg, .tod-root[data-tod-instant="1"] .town-bg { transition: none; }
@@ -401,7 +304,7 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
      gaps are 0 and this is the ordinary safe-area anchor. Width is
      capped in dvw (dynamic viewport) units, never vw. */
   position: fixed; right: max(14px, calc(env(safe-area-inset-right, 0px) + var(--vv-gap-right, 0px))); bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--vv-gap-bottom, 0px)); z-index: 60;
-  display: flex; gap: 6px; pointer-events: auto;
+  display: flex; gap: 8px; pointer-events: auto;
   /* Floating-chrome rule (owner, Oct 14): the cluster may never
      extend past the viewport edge at any width — capped to the
      viewport minus the gutters, wrapping inside itself. */
@@ -409,10 +312,13 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
   box-sizing: border-box;
 }
 .roam-toggle button {
-  border-radius: 999px; padding: 8px 13px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  border-radius: 999px; padding: 8px 16px; font-size: 14px; font-weight: 500; white-space: nowrap;
   background: var(--bubble-bg); color: var(--text); border: 1px solid var(--border);
-  box-shadow: 0 10px 24px var(--panel-shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  box-shadow: var(--shadow); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
 }
+/* Stacked at every width so the pair fits the page margin. */
+.roam-toggle { flex-direction: column; align-items: flex-end; flex-wrap: nowrap; transition: opacity var(--quick), visibility .15s; }
+.roam-toggle[data-covered="1"] { opacity: 0; visibility: hidden; }
 .roam-toggle button:hover { border-color: var(--accent-strong); }
 /* ——— Collection grade + call grid (owner fix, Oct 15, 2026 — THIRD
    report on this alignment): the grade chip is a FIXED-WIDTH BOX —
@@ -447,14 +353,14 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
 @media (max-width: 640px) {
   .roam-layer .pixel-sprite { width: 40px !important; height: 40px !important; }
   .roam-layer .scout-shadow { width: 26px; }
-  .roam-layer .scout-bubble { max-width: 160px; font-size: 10px; padding: 5px 7px; }
+  .roam-layer .scout-bubble { max-width: 180px; padding: 4px 8px; }
 }
 .scout-bubble {
   position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(calc(-50% + var(--bubble-x, 0px)));
   width: max-content; max-width: min(210px, calc(100dvw - 28px)); z-index: 3;
-  background: var(--bubble-bg); border: 1px solid var(--border); border-radius: 12px;
-  padding: 6px 9px; font-size: 11px; line-height: 1.35; color: var(--text);
-  box-shadow: 0 8px 20px var(--panel-shadow);
+  background: var(--bubble-bg); border: 1px solid var(--border); border-radius: var(--radius-nested);
+  padding: 8px; font-size: 14px; line-height: 1.35; color: var(--text);
+  box-shadow: var(--shadow);
   /* Bubbles are gated by the roam loop (data-bubble): shown only in free
      town space, during a pin celebration, or an edge peek — never over
      data. Hidden state is fully non-interactive and invisible. */
@@ -469,10 +375,9 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
 }
 .scout-zzz { position: absolute; top: -6px; right: -10px; font-size: 13px; color: #8fa3bf; animation: scoutZzzFloat 2.6s ease-in-out infinite; }
 @keyframes scoutZzzFloat { 0% { transform: translate(0, 4px); opacity: 0.4; } 50% { opacity: 1; } 100% { transform: translate(5px, -7px); opacity: 0.4; } }
-@keyframes dealGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(217,164,65,0.0), 0 10px 26px rgba(0,0,0,0.35); } 50% { box-shadow: 0 0 0 3px rgba(217,164,65,0.35), 0 10px 26px rgba(0,0,0,0.35); } }
-.deal-pinned { animation: dealGlow 2.6s ease-in-out infinite; }
+.deal-pinned { animation: dealGlow 1.6s ease-in-out 1; }
 @media (prefers-reduced-motion: reduce) {
-  .scout-dot, .scout-walker .pixel-sprite, .scout-walker .scout-shadow, .scout-zzz, .deal-pinned { animation: none !important; }
+  .scout-dot, .scout-walker .pixel-sprite, .scout-walker .scout-shadow, .scout-zzz { animation: none !important; }
 }
 
 /* ——— V2 MOBILE-FIRST SHELL ——— */
@@ -488,30 +393,19 @@ main { overflow-x: clip; }
    content never jumps. Focus inside the strip forces it visible
    (keyboard-safe), and reduced motion makes the toggle instant. */
 .tod-root .command-strip {
-  transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1), border-color 1.4s ease, box-shadow 1.4s ease;
+  transition: transform var(--move), border-color 1.4s ease, box-shadow 1.4s ease;
   will-change: transform;
 }
 .command-strip.cmd-hidden { transform: translateY(calc(-100% - env(safe-area-inset-top, 0px) - 22px)); }
 .command-strip:focus-within { transform: translateY(0) !important; }
 @media (prefers-reduced-motion: reduce) { .tod-root .command-strip { transition: none; } }
-/* Chrome numerals — command-strip headline figures ONLY (brand moment).
-   Night Vapor runs the full pink→cyan→lemon sunset gradient; Day Vapor
-   uses deepened stops so the figures stay AA-legible on pearl. */
-.chrome-num {
-  background: linear-gradient(92deg, #01cdfe 0%, #b967ff 55%, #fffb96 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-html[data-ui-theme="light"] .chrome-num {
-  background: linear-gradient(92deg, #007a99 0%, #7b2fbe 55%, #96690a 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
 /* Pokédex-terminal bezel for Show Mode: chunky device frame + a thin
    vapor light-bar. Chrome cue only — the verdict data inside stays
    disciplined monochrome. */
 .dex-bezel {
   border: 2px solid var(--border) !important;
-  border-radius: 22px !important;
-  box-shadow: inset 0 0 0 2px var(--hairline), 0 14px 34px var(--panel-shadow) !important;
+  border-radius: var(--radius-container) !important;
+  box-shadow: var(--shadow) !important;
   position: relative;
 }
 .dex-bezel::before {
@@ -525,7 +419,7 @@ html[data-ui-theme="light"] .chrome-num {
 .mobile-tab-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--sheet-bg); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  background: var(--sheet-bg); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   border-top: 1px solid var(--border);
 }
 .mobile-tab-bar button { min-height: 52px; }
@@ -549,7 +443,7 @@ html[data-ui-theme="light"] .chrome-num {
     z-index: 80; width: 56px; height: 56px; min-width: 56px; min-height: 56px;
     border-radius: 999px; background: var(--accent); color: #1a0b36;
     border: 2px solid var(--accent-strong, var(--accent));
-    box-shadow: 0 12px 28px var(--panel-shadow), 0 0 0 3px rgba(255, 113, 206, 0.25);
+    box-shadow: var(--shadow);
     cursor: pointer;
   }
   .show-mode-fab-dot {
@@ -729,12 +623,10 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
      coloured fill in the chrome. The solid tokens remain ONLY
      the @supports-no-backdrop-filter fallback. */
   --glass-bg: linear-gradient(145deg, rgba(24,19,42,.20), rgba(17,13,32,.15) 42%, rgba(14,11,28,.17));
-  --glass-strong-bg: linear-gradient(145deg, rgba(46,32,84,.72), rgba(35,23,66,.68) 55%, rgba(29,19,56,.72));
+  --glass-strong-bg: rgba(33, 26, 56, .97);
   --glass-solid: #341a6b;
   --glass-strong-solid: #3a206e;
   --glass-edge: rgba(255,255,255,.16);
-  --glass-spec: rgba(255,255,255,.26);
-  --glass-shadow: 0 14px 34px rgba(2,0,12,.38), 0 3px 10px rgba(2,0,12,.26), inset 0 1px 0 rgba(255,255,255,.22);
   /* Chrome capsules: one step denser than --glass-bg, still
      clearly translucent — the town stays visible through them.
      Legibility over bright town comes from the SCENE (vignette +
@@ -742,7 +634,6 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
      never from thickening the fill. */
   --capsule-bg: linear-gradient(145deg, rgba(28,22,50,.27), rgba(20,16,40,.23) 60%, rgba(17,13,34,.25));
   --chrome-edge: rgba(255,255,255,.16);
-  --chrome-spec: rgba(255,255,255,.24);
   --nav-ink: #E9DEFF;
   --delta-bg: linear-gradient(135deg, rgba(24,19,42,.20), rgba(17,13,32,.15));
   --delta-ink: #5CF2C8;
@@ -764,55 +655,22 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
      refraction trace is demoted to a barely-read hairline hue. */
   --medallion-bg: linear-gradient(135deg, rgba(1,205,254,.22), rgba(185,103,255,.18) 58%, rgba(255,113,206,.05));
 }
-html[data-ui-theme="light"] {
-  --glass-bg: linear-gradient(145deg, rgba(255,255,255,.74) 0%, rgba(255,255,255,.62) 38%, rgba(255,255,255,.55) 100%);
-  --glass-strong-bg: linear-gradient(145deg, rgba(255,255,255,.84), rgba(250,246,255,.80) 55%, rgba(240,232,255,.78));
-  --glass-solid: #f1ebff;
-  --glass-strong-solid: #f6f1ff;
-  --glass-edge: rgba(255,255,255,.85);
-  --glass-spec: rgba(255,255,255,.95);
-  --glass-shadow: 0 14px 32px rgba(96,52,190,.16), 0 3px 10px rgba(96,52,190,.08), inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(255,255,255,.35), inset 0 -10px 20px rgba(255,255,255,.16);
-  --capsule-bg: linear-gradient(145deg, rgba(255,255,255,.68), rgba(255,255,255,.56) 60%, rgba(255,255,255,.50));
-  --chrome-edge: rgba(255,255,255,.55);
-  --chrome-spec: rgba(255,255,255,.65);
-  --nav-ink: #3A2166;
-  --delta-bg: linear-gradient(135deg, rgba(255,255,255,.68), rgba(255,255,255,.42));
-  --delta-ink: #0B6B4F;
-  /* Day selection (whisper tint): cyan .34/.24 over the lavender sky
-     ≈ #A5DFF8; midnight ink #1A0B36 on it ≈ 10.8:1. Hover = white
-     glass brightening only. Tile tint ≈ #AEE9FB, --text on it ≈ 10.6:1. */
-  --sel-bg: linear-gradient(145deg, rgba(1,205,254,.36), rgba(1,205,254,.26));
-  --sel-bg-hover: linear-gradient(145deg, rgba(1,205,254,.42), rgba(1,205,254,.31));
-  --sel-ink: #1A0B36;
-  --sel-edge: rgba(0,122,153,.35);
-  --hover-bg: linear-gradient(145deg, rgba(255,255,255,.62), rgba(255,255,255,.40));
-  --press-bg: linear-gradient(145deg, rgba(1,205,254,.28), rgba(1,205,254,.18));
-  --tile-sel-bg: linear-gradient(145deg, rgba(1,205,254,.30), rgba(1,205,254,.20));
-  --medallion-bg: linear-gradient(135deg, rgba(1,205,254,.42), rgba(185,103,255,.30) 58%, rgba(255,113,206,.14));
-}
 /* Layer 3 — vapor glass surfaces */
 .glass-panel {
   background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(36px) saturate(1.8);
-  backdrop-filter: blur(36px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--glass-edge);
-  box-shadow: var(--glass-shadow);
-  border-radius: 20px; position: relative;
-}
-/* Specular = ONE hairline at the top edge, fading within ~4px.
-   The old ::before carried the big glossy top wash + the pink/
-   cyan/violet refraction sweep — deleted, here and everywhere. */
-.glass-panel::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
-  background: linear-gradient(180deg, rgba(255,255,255,.20) 0, rgba(255,255,255,0) 4px);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius-container); position: relative;
 }
 .glass-panel > * { position: relative; z-index: 1; }
 .glass-capsule {
   background: var(--capsule-bg);
-  -webkit-backdrop-filter: blur(36px) saturate(1.8);
-  backdrop-filter: blur(36px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--chrome-edge); border-radius: 999px;
-  box-shadow: 0 18px 44px rgba(15,4,44,.20), 0 4px 14px rgba(15,4,44,.10), inset 0 1px 0 var(--chrome-spec);
+  box-shadow: var(--shadow);
   position: relative;
 }
 /* ——— QUIET PANELS (phase 2) — the content-surface family under the
@@ -823,7 +681,7 @@ html[data-ui-theme="light"] {
 .quiet-panel {
   background: linear-gradient(180deg, var(--slab-t1), var(--slab-t2) 55%, var(--slab-t3));
   border: 1px solid var(--panel-edge);
-  box-shadow: 0 10px 26px var(--panel-shadow);
+  box-shadow: var(--shadow);
   border-radius: var(--radius-container);
   position: relative;
 }
@@ -833,7 +691,7 @@ html[data-ui-theme="light"] {
    Mobile: container radius steps down to 18px and the rhythm
    tightens (sections 16px, within groups 12px). */
 @media (max-width: 767px) {
-  :root { --radius-container: 18px; --radius-nested: 10px; --gap-section: 16px; --gap-group: 12px; }
+  :root { --gap-section: 16px; --gap-group: 12px; }
 }
 /* Top-level content sections share ONE gap rhythm app-wide, so the
    page reads as a grid instead of stacked one-offs. (Home's hero,
@@ -848,20 +706,24 @@ html[data-ui-theme="light"] {
    (20px desktop / 16px mobile). */
 .stat-group { display: grid; grid-template-columns: 1fr 1fr; }
 .stat-group > button {
-  padding: 20px; text-align: left; width: 100%; min-height: 44px;
+  padding: 16px; text-align: left; width: 100%; min-height: 44px;
   background: transparent; border: 0; color: var(--text); font-family: inherit; cursor: pointer;
 }
 .stat-group > button:nth-child(odd) { border-right: 1px solid var(--hairline); }
 .stat-group > button:nth-child(-n+2) { border-bottom: 1px solid var(--hairline); }
 .stat-group > button:hover { background: var(--row-hover); }
-@media (max-width: 767px) { .stat-group > button { padding: 16px; } }
+/* Desktop: the four stats share one row. */
+@media (min-width: 1024px) {
+  .stat-group { grid-template-columns: repeat(4, 1fr); }
+  .stat-group > button:nth-child(-n+2) { border-bottom: 0; }
+  .stat-group > button:not(:last-child) { border-right: 1px solid var(--hairline); }
+}
 .glass-pill {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 8px;
   background: var(--delta-bg); color: var(--delta-ink);
-  -webkit-backdrop-filter: blur(28px) saturate(1.75); backdrop-filter: blur(28px) saturate(1.75);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--glass-edge); border-radius: 999px;
-  box-shadow: 0 10px 22px rgba(15,4,44,.22), inset 0 1px 0 rgba(255,255,255,.20);
-  padding: 6px 12px; font-size: 12.5px; font-weight: 800; white-space: nowrap;
+  padding: 4px 12px; font-size: 14px; font-weight: 600; white-space: nowrap;
 }
 /* The floating chart price-callout pill was REMOVED (phase 2, owner:
    it duplicated the hero total and could show a stale snapshot
@@ -870,63 +732,55 @@ html[data-ui-theme="light"] {
 /* The launcher floats over the TOWN now: its scrim dims the town
    behind the panel so the glass composite (and its text) holds in
    both themes; tapping it still closes, exactly as before. */
+.sheet-handle { display: none; }
 .launcher-scrim { position: fixed; inset: 0; z-index: 85; background: rgba(6,2,20,.48); }
-html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
 .launcher-panel {
   background: var(--glass-strong-bg);
-  -webkit-backdrop-filter: blur(32px) saturate(1.7) brightness(1.06);
-  backdrop-filter: blur(32px) saturate(1.7) brightness(1.06);
-  border: 1px solid var(--chrome-edge); border-radius: 24px;
-  box-shadow: 0 24px 56px rgba(15,4,44,.20), inset 0 1px 0 var(--chrome-spec);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid var(--chrome-edge); border-radius: var(--radius-container);
+  box-shadow: var(--shadow);
   padding: 16px; position: relative; z-index: 86; overflow: hidden;
-}
-.launcher-panel::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
-  background: linear-gradient(180deg, rgba(255,255,255,.18) 0, rgba(255,255,255,0) 4px);
 }
 .launcher-panel > * { position: relative; z-index: 1; }
 /* Close control: a clear-glass pill in the header baseline (phase 2 —
    the floating corner circle-X is gone). ≥44px target. */
 .launcher-close {
-  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex: none;
+  display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex: none;
   min-height: 44px; padding: 8px 16px; border-radius: 999px; cursor: pointer;
   background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(18px) saturate(1.65); backdrop-filter: blur(18px) saturate(1.65);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--glass-edge); color: var(--text);
-  font-family: inherit; font-size: 13px; font-weight: 700;
-  box-shadow: inset 0 1px 0 var(--glass-spec);
-  transition: background .15s ease, border-color .15s ease;
+  font-family: inherit; font-size: 14px; font-weight: 500;
+  transition: background var(--quick), border-color var(--quick);
 }
 .launcher-close:hover { background: var(--hover-bg); }
 .launcher-close:active { background: var(--press-bg); }
-.launcher-desktop { width: min(720px, 100%); margin: 10px auto 16px; }
-.launcher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.launcher-desktop { width: min(720px, 100%); margin: 8px auto 16px; }
+.launcher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .launcher-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .launcher-tile {
-  display: flex; flex-direction: column; gap: 10px; text-align: left; cursor: pointer;
-  min-height: 44px; border-radius: 18px; padding: 16px;
-  background: linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+  display: flex; flex-direction: column; gap: 8px; text-align: left; cursor: pointer;
+  min-height: 44px; border-radius: var(--radius-nested); padding: 16px;
+  background: var(--surface-alt);
   border: 1px solid var(--glass-edge);
-  box-shadow: inset 0 1px 0 var(--glass-spec), 0 6px 16px rgba(15,4,44,.08);
   color: var(--text); font-family: inherit;
-  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  transition: transform var(--quick), box-shadow var(--quick), border-color var(--quick);
 }
-.launcher-tile:hover { background: linear-gradient(145deg, rgba(255,255,255,.22), rgba(255,255,255,.09)); box-shadow: inset 0 1px 0 var(--glass-spec), 0 6px 16px rgba(15,4,44,.08); }
+.launcher-tile:hover { background: color-mix(in srgb, var(--surface-alt) 88%, white); }
 .launcher-tile:active { background: var(--press-bg); }
-.launcher-tile:focus-visible { box-shadow: inset 0 1px 0 var(--glass-spec), 0 6px 16px rgba(15,4,44,.08); }
 .launcher-tile .lt-ic {
   width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center;
   background: var(--medallion-bg); border: 1px solid var(--glass-edge); color: var(--text);
-  box-shadow: inset 0 1px 0 var(--glass-spec), 0 4px 10px rgba(15,4,44,.14);
 }
 .launcher-tile .lt-ic svg { width: 26px; height: 26px; }
 .launcher-tile .lt-text { flex: 1 1 auto; min-width: 0; }
-.launcher-tile .lt-name { font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; }
-.launcher-tile .lt-desc { font-size: 13px; line-height: 1.45; color: var(--dim); font-weight: 500; }
+.launcher-tile .lt-name { font-size: 16px; font-weight: 600; }
+.launcher-tile .lt-desc { font-size: 14px; line-height: 1.45; color: var(--dim); font-weight: 500; }
 /* Trailing chevron exists ONLY in the phone sheet pattern (≤640px) */
 .launcher-tile .lt-chevron { display: none; flex: none; font-size: 22px; font-weight: 600; line-height: 1; color: var(--faint); }
 /* Current surface: soft translucent cyan tint only — no fill swap */
-.launcher-tile[aria-current="page"] { background: var(--tile-sel-bg); border-color: var(--sel-edge); box-shadow: inset 0 1px 0 var(--glass-spec), inset 2px 0 0 rgba(1,205,254,.55), 0 6px 16px rgba(15,4,44,.08); }
+.launcher-tile[aria-current="page"] { background: var(--tile-sel-bg); border-color: var(--sel-edge); }
 .launcher-tile[aria-current="page"]:hover { background: var(--sel-bg-hover); }
 @media (max-width: 767px) {
   .launcher-panel.launcher-mobile {
@@ -949,18 +803,21 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
   .launcher-panel.launcher-mobile {
     left: 0; right: 0; width: auto; margin: 0;
     bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-    border-radius: 24px 24px 0 0; border-left: none; border-right: none; border-bottom: none;
-    padding: 14px 12px 12px;
+    border-radius: var(--radius-container) var(--radius-container) 0 0; border-left: none; border-right: none; border-bottom: none;
+    padding: 12px;
     max-height: min(64vh, 480px);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    transition: transform var(--move);
   }
+  .launcher-scrim { transition: opacity var(--quick); }
+  .sheet-handle { display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 999px; background: var(--faint); }
   .launcher-grid, .launcher-grid.cols-2 { display: flex; flex-direction: column; gap: 8px; }
   .launcher-tile {
     flex-direction: row; align-items: center; gap: 12px;
-    width: 100%; min-height: 56px; padding: 10px 12px; border-radius: 16px;
+    width: 100%; min-height: 56px; padding: 8px 12px; border-radius: var(--radius-nested);
   }
   .launcher-tile .lt-ic { width: 44px; height: 44px; flex: none; }
   .launcher-tile .lt-ic svg { width: 24px; height: 24px; }
-  .launcher-tile .lt-name { font-size: 15.5px; }
   .launcher-tile .lt-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .launcher-tile .lt-chevron { display: block; }
 }
@@ -1019,8 +876,8 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
    do not change layout size. Phone: both columns share the exact
    same calc() width and the same aspect-ratio, so all four heights
    are identical there too (staircase offset is margin, not size). */
-.slab-fan { display: flex; justify-content: center; align-items: flex-start; gap: 16px; padding: 6px 4px 10px; margin-top: 20px; }
-.slab-fan .gslab { flex: 0 0 200px; width: 200px; aspect-ratio: 200 / 352; position: relative; transition: transform .38s cubic-bezier(.22,.68,.32,1); }
+.slab-fan { display: flex; justify-content: center; align-items: flex-start; gap: 16px; padding: 8px 4px; margin-top: 24px; }
+.slab-fan .gslab { flex: 0 0 200px; width: 200px; aspect-ratio: 200 / 352; position: relative; transition: transform var(--move); }
 .slab-fan .fan-0 { transform: translateY(-2px) perspective(720px) rotateX(var(--frx, 0deg)) rotateY(var(--fry, 0deg)) scale(var(--fsc, 1)); z-index: 3; }
 .slab-fan .fan-1 { transform: rotate(-2.2deg) translateY(8px) perspective(720px) rotateX(var(--frx, 0deg)) rotateY(var(--fry, 0deg)) scale(var(--fsc, 1)); z-index: 2; }
 .slab-fan .fan-2 { transform: rotate(2deg) translateY(8px) perspective(720px) rotateX(var(--frx, 0deg)) rotateY(var(--fry, 0deg)) scale(var(--fsc, 1)); z-index: 2; }
@@ -1030,7 +887,7 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
    the pointer; the sheen sweeps from the pointer vars GradedSlab
    writes. Keyboard focus gets the same grow (no rotation).
    Reduced motion: no grow, no sheen, no transition. */
-.slab-fan .gslab:hover { --fsc: 1.045; z-index: 8; transition: transform .14s ease-out; }
+.slab-fan .gslab:hover { --fsc: 1.045; z-index: 8; transition: transform var(--quick); }
 .slab-fan .gslab:focus-visible { --fsc: 1.045; z-index: 8; }
 .slab-fan .gslab::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 38%), rgba(255,255,255,.26), transparent 46%); opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 .slab-fan .gslab:hover::after, .slab-fan .gslab:focus-visible::after { opacity: 1; }
@@ -1042,8 +899,8 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
 @media (max-width: 767px) {
   .slab-fan { flex-wrap: wrap; gap: 12px; justify-content: center; }
   .slab-fan .gslab, .slab-fan .fan-0, .slab-fan .fan-1, .slab-fan .fan-2, .slab-fan .fan-3 { flex: 0 0 calc(50% - 6px); width: calc(50% - 6px); aspect-ratio: 200 / 362; transform: none; padding: 7px; }
-  .slab-fan .fan-1 { margin-top: 22px; }
-  .slab-fan .fan-3 { margin-top: 22px; }
+  .slab-fan .fan-1 { margin-top: 24px; }
+  .slab-fan .fan-3 { margin-top: 24px; }
   .slab-fan .glabel .l-name { font-size: 11px; }
   .slab-fan .glabel .gnum { font-size: 17px; }
 }
@@ -1068,13 +925,6 @@ html[data-ui-theme="light"] .launcher-scrim { background: rgba(42,22,80,.28); }
     radial-gradient(480px 260px at 58% 38%, rgba(1,205,254,.14), transparent 62%),
     linear-gradient(180deg, #0A0420 0%, #1A0B36 38%, #24104E 72%, #2E1660 100%);
 }
-html[data-ui-theme="light"] .backdrop-sky {
-  background:
-    radial-gradient(620px 320px at 88% -60px, rgba(1,205,254,.36), transparent 65%),
-    radial-gradient(720px 360px at 4% -80px, rgba(185,103,255,.32), transparent 65%),
-    radial-gradient(520px 280px at 52% 42%, rgba(255,251,150,.20), transparent 60%),
-    linear-gradient(180deg, #CDB4FF 0%, #E2D4FF 28%, #EFE8FF 54%, #FFF1D6 82%, #FFE9C4 100%);
-}
 .backdrop-town {
   position: absolute; left: 0; right: 0; bottom: 0; height: 74vh; overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, black 24%, black 100%);
@@ -1096,12 +946,14 @@ html[data-ui-theme="light"] .backdrop-sky {
    instead of stacking into murk: at the top/bottom the scrims
    already exceed .35, so the vignette contributes least there.
    No visible edges: four feathered stops, nothing harder. */
+/* Data screens (Deals, Vault, Insights, card detail) turn the town down
+   so tables read first. Home, Scouts and the Town page keep it vivid. */
+.backdrop-calm { position: absolute; inset: 0; background: #100726; opacity: 0; transition: opacity var(--move); }
+.town-backdrop[data-calm="true"] .backdrop-calm { opacity: .66; }
+@media (prefers-reduced-motion: reduce) { .backdrop-calm { transition: none; } }
 .backdrop-vignette {
   position: absolute; inset: 0;
   background: linear-gradient(180deg, rgba(5,2,16,.26) 0%, rgba(5,2,16,.34) 30%, rgba(5,2,16,.34) 62%, rgba(5,2,16,.24) 84%, rgba(5,2,16,.30) 100%);
-}
-html[data-ui-theme="light"] .backdrop-scrim {
-  background: linear-gradient(180deg, rgba(244,239,252,.42) 0%, rgba(244,239,252,.30) 38%, rgba(244,239,252,.10) 64%, transparent 84%);
 }
 /* ——— EDGE SCRIMS (Oct 13, 2026) — feathered readability gradients
    over the town backdrop, under ALL content and chrome. The wrapper
@@ -1148,19 +1000,19 @@ html[data-ui-theme="light"] .backdrop-scrim {
 @media (max-width: 767px) {
   /* ONE height token for the mobile chrome pair (owner, Oct 13):
      the nav capsule's height and the Show Mode camera FAB's diameter
-     both derive from --capsule-h (62px = 48px slots + 6px padding
+     both derive from --capsule-h (58px = 48px slots + 4px padding
      top/bottom + 2px border), so the circle can never drift taller
      or shorter than the capsule again. */
-  .tod-root { --capsule-h: 62px; }
+  .tod-root { --capsule-h: 58px; }
   .mobile-tab-bar {
     left: 12px; right: 88px; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     height: var(--capsule-h); box-sizing: border-box;
-    border-radius: 999px; padding: 6px;
+    border-radius: 999px; padding: 4px;
     background: var(--capsule-bg);
-    -webkit-backdrop-filter: blur(36px) saturate(1.8);
-    backdrop-filter: blur(36px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
     border: 1px solid var(--chrome-edge);
-    box-shadow: 0 18px 40px rgba(15,4,44,.20), inset 0 1px 0 var(--chrome-spec);
+    box-shadow: var(--shadow);
     overflow: visible;
   }
   .mobile-tab-bar button { min-height: 48px; border-radius: 999px; }
@@ -1170,9 +1022,9 @@ html[data-ui-theme="light"] .backdrop-scrim {
     width: var(--capsule-h); height: var(--capsule-h); min-width: var(--capsule-h); min-height: var(--capsule-h);
     background: var(--capsule-bg); color: var(--nav-ink);
     border: 1px solid var(--chrome-edge);
-    -webkit-backdrop-filter: blur(36px) saturate(1.8);
-    backdrop-filter: blur(36px) saturate(1.8);
-    box-shadow: 0 18px 40px rgba(15,4,44,.20), inset 0 1px 0 var(--chrome-spec);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: var(--shadow);
   }
   .show-mode-fab-dot { border-color: var(--glass-strong-solid); }
   /* FULL-COLUMN HERO SLAB (owner, Oct 13 — REVERSAL of the same
@@ -1214,24 +1066,22 @@ html[data-ui-theme="light"] .backdrop-scrim {
 .nav-pill {
   background: rgba(255,255,255,.04); color: var(--nav-ink);
   border: 1px solid var(--chrome-edge);
-  transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease;
+  transition: background var(--quick), color var(--quick), border-color var(--quick), box-shadow var(--quick);
 }
 .nav-pill:hover { background: var(--hover-bg); color: var(--nav-ink); border-color: var(--chrome-edge); }
 .nav-pill:active { background: var(--press-bg); }
 .nav-pill[aria-current="page"] {
-  background: var(--sel-bg); color: var(--sel-ink); border-color: var(--sel-edge); font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(1,205,254,.20), 0 3px 12px rgba(1,205,254,.10);
+  background: var(--sel-bg); color: var(--sel-ink); border-color: var(--sel-edge);
 }
 .nav-pill[aria-current="page"]:hover { background: var(--sel-bg-hover); color: var(--sel-ink); }
 .mobile-nav-btn {
   color: var(--nav-ink); background: transparent; border-radius: 999px;
-  transition: background .16s ease, color .16s ease;
+  transition: background var(--quick), color var(--quick);
 }
 .mobile-nav-btn:hover { background: var(--hover-bg); }
 .mobile-nav-btn:active { background: var(--press-bg); }
 .mobile-nav-btn[aria-current="page"] {
-  background: var(--sel-bg); color: var(--sel-ink); font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(1,205,254,.20), 0 3px 12px rgba(1,205,254,.10);
+  background: var(--sel-bg); color: var(--sel-ink);
 }
 .mobile-nav-btn[aria-current="page"]:hover { background: var(--sel-bg-hover); color: var(--sel-ink); }
 /* Detail slab: one deterministic spec — fixed 300px column width,
@@ -1245,7 +1095,7 @@ html[data-ui-theme="light"] .backdrop-scrim {
    kept screenshotting. Stylesheet-vs-stylesheet, the more specific
    .holo-bleed .holo-persp rule inside the phone media query wins. */
 .holo-persp { width: min(300px, 100%); }
-.slab-hover { transition: border-color .16s ease, background .16s ease; }
+.slab-hover { transition: border-color var(--quick), background var(--quick); }
 .slab-hover:hover { border-color: var(--sel-edge); }
 /* Fallback ONLY where backdrop-filter is unavailable: glass surfaces
    fall back to the solid tokens so text pairings hold. Where blur
@@ -1255,4 +1105,126 @@ html[data-ui-theme="light"] .backdrop-scrim {
   .launcher-panel { background-color: var(--glass-strong-solid); }
   .quiet-panel, .slab, .town-readable { background-color: var(--glass-solid); }
   .mobile-tab-bar, .show-mode-fab { background-color: var(--glass-solid); }
+}
+
+/* ——— PHONE READABILITY + TOUCH ——— */
+@media (max-width: 767px) {
+  /* Every control in the page content is at least 44px tall. */
+  main :is(button, select, summary, input):not([type="checkbox"]):not([type="radio"]):not(.hidden) { min-height: 44px; }
+  /* 16px stops iOS Safari zooming the page when a field is tapped. */
+  main :is(input, select, textarea) { font-size: 16px; }
+  .roam-toggle button { min-height: 44px; }
+  .tap-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .tap-link input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+  /* Watch cards: the name takes its own line, controls sit below it. */
+  .watch-head { flex-wrap: wrap; justify-content: flex-start; }
+  .watch-head > p { flex: 1 0 100%; }
+  /* The bar and camera button sit over moving content, so they are
+     near-solid: page text must not read through the tab labels. */
+  .mobile-tab-bar, .show-mode-fab { background: rgba(32, 25, 56, .96); }
+}
+@media (max-width: 639px) {
+  /* Collection rows: name and price on the first line, set and call on
+     the second. Names wrap instead of being cut off. */
+  .card-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; column-gap: 12px; row-gap: 4px; }
+  .card-row > :first-child { grid-column: 1; grid-row: 1 / 3; }
+  .card-row > .card-row-text { display: contents; }
+  .card-row-text > :first-child { grid-column: 2 / 4; grid-row: 1; }
+  .card-row-text > :last-child { grid-column: 2; grid-row: 2; }
+  .card-row > .grade-pill-grid { grid-column: 3 / 5; grid-row: 2; justify-self: end; }
+  .card-row > .card-row-price { grid-column: 4; grid-row: 1; width: auto; }
+  .card-row .truncate { white-space: normal; overflow: visible; }
+}
+
+/* ——— SKIP LINK, INFO NOTE, FIRST-LOAD SKELETON ——— */
+.skip-link {
+  position: fixed; left: 16px; top: -64px; z-index: 100; padding: 12px 16px; border-radius: 999px;
+  background: var(--accent); color: var(--ink-on-fill); font-size: 14px; font-weight: 600;
+}
+.skip-link:focus { top: 16px; }
+#content:focus { outline: none; }
+.info-btn {
+  position: relative; display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px;
+  border-radius: 999px; color: var(--dim); vertical-align: middle; cursor: help;
+}
+.info-btn::after { content: ""; position: absolute; inset: -6px; }
+/* Phones: a full 44px target that adds no height to its line. */
+@media (max-width: 767px) { .info-btn { width: 44px; margin-block: -12px; } }
+/* A name with its info button beside it, never wrapped below. */
+.name-note { display: flex; align-items: flex-start; gap: 8px; line-height: 20px; }
+.name-note > .info-btn { margin-block: -6px; }
+@media (max-width: 767px) { .name-note > .info-btn { margin-block: -12px; } }
+.info-btn:hover { color: var(--text); }
+.info-tip:popover-open { display: block; }
+.info-tip {
+  position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 32px));
+  padding: 12px 16px; border-radius: var(--radius-nested); border: 1px solid var(--tooltip-border);
+  background: var(--tooltip-bg); color: var(--tooltip-text); box-shadow: var(--shadow);
+  font: 400 14px/20px var(--font-sans); text-align: left; text-transform: none; letter-spacing: 0; white-space: normal;
+}
+.skeleton { background: var(--surface-2); border: 1px solid var(--panel-edge); border-radius: var(--radius-container); }
+.sk-bar { height: 56px; border-radius: 999px; margin-bottom: 16px; }
+.sk-hero { height: 343px; }
+.sk-stats { height: 109px; margin-top: 16px; }
+@media (max-width: 767px) { .sk-bar { display: none; } .sk-hero { height: 677px; } .sk-stats { height: 220px; } }
+
+/* ——— Notice — one short message, above the phone tab bar ——— */
+.notice-slot {
+  position: fixed; left: 12px; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 90;
+  display: flex; justify-content: center; pointer-events: none;
+}
+.notice {
+  display: flex; align-items: center; gap: 8px; min-height: 52px; max-width: 100%; box-sizing: border-box;
+  padding: 4px 16px; border-radius: 999px; pointer-events: auto;
+  background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow);
+  font-size: 16px; font-weight: 500; transition: opacity var(--quick), transform var(--move);
+}
+@starting-style { .notice { opacity: 0; transform: translateY(8px); } }
+.notice-undo {
+  flex: none; min-width: 44px; min-height: 44px; margin-right: -8px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  background: none; border: 0; font: inherit; font-weight: 600; color: var(--accent-ink);
+}
+.notice-undo:hover { background: var(--hover-bg); }
+.notice-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { .notice-slot { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .notice { transition: none; } }
+@media (max-width: 640px) {
+  @starting-style {
+    .launcher-panel.launcher-mobile { transform: translateY(100%); }
+    .launcher-scrim { opacity: 0; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .launcher-panel.launcher-mobile, .launcher-scrim { transition: none; } }
+
+/* ——— Collection filters on phones: one even row + a bottom sheet ——— */
+.filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.filter-row > * { min-width: 0; min-height: 44px; font-size: 16px; }
+.sheet-dialog {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: hidden;
+}
+.sheet-dialog::backdrop { background: none; }
+.sheet-dialog .launcher-scrim { touch-action: none; }
+.launcher-panel.launcher-mobile.filter-sheet {
+  bottom: 0; max-height: 90dvh; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.filter-chip { min-height: 44px; min-width: 52px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; }
+.filter-done {
+  width: 100%; min-height: 52px; margin-top: 24px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--ink-on-fill); font: inherit; font-size: 16px; font-weight: 600;
+}
+
+/* ——— Line breaks: no word left alone on the last line. The longhand
+   leaves nowrap (truncated text) in charge of itself. ——— */
+body { text-wrap-style: pretty; }
+h1, h2, h3, h4 { text-wrap-style: balance; }
+
+/* ——— Press feedback for every button without its own. Wide rows tint
+   instead of shrinking. `scale` is separate from transform, so tilts and
+   sheets are untouched. ——— */
+:where(button) { transition: scale var(--quick), background-color var(--quick), border-color var(--quick), color var(--quick), opacity var(--quick), filter var(--quick); }
+button:active:not(:disabled, .card-row, .launcher-tile, .stat-group > button) { scale: .97; }
+:is(.card-row, .stat-group > button):active { background: var(--press-bg) !important; }
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled, .card-row, .launcher-tile, .stat-group > button) { scale: none; filter: brightness(1.15); }
 }

@@ -58,6 +58,8 @@ What `bun run start` does (`server/standalone.ts`):
   the canonical production configuration — the SDK's own client
   builder only runs inside the Muse runtime, by design, so this
   export builds the same bundle without it).
+- Proxies `/card-art/<set>/<number>.png` to the Pokémon TCG image CDN,
+  the same path `vercel.json` rewrites, so card art loads locally.
 - Answers the client's action calls at `POST /actions` with the real
   action layer (`server/src/actions.ts`), request/response validated
   against the actions' own zod schemas.
@@ -92,7 +94,8 @@ designed to fail *honestly* rather than fake a result:
   watchlist, snapshots/growth chart, ledger, terminal, lineage.
 - All local writes: Pass on deals/listings, Closed / Ended
   (owner-terminal), card value edits, watchlist updates, exit drafts,
-  lineage watches/events — persisted in the local SQLite file.
+  lineage watches/events — persisted in the local SQLite file (on the
+  hosted demo, in the visitor's own browser; see Deploying → Vercel).
 - The demo seed itself (applied idempotently by the actions on first
   read, the `ensure*` functions in `server/src/actions.ts`).
 
@@ -125,7 +128,7 @@ The standalone server is a single long-lived Bun process with a local
 SQLite file: `bun install && bun run start`, with `PORT` set by the
 host. Done — nothing else in this section applies.
 
-### Vercel (free Hobby tier) + Turso (free tier)
+### Vercel (free Hobby tier)
 
 Vercel runs short-lived functions with **no persistent process and no
 durable local disk**, so the file-backed database can't live there.
@@ -137,16 +140,14 @@ This repo is wired for the serverless shape instead:
 - **`POST /actions`** → the Vercel Function in `api/actions.ts`
   (a rewrite in `vercel.json` maps `/actions` → `/api/actions`;
   SPA deep links fall back to `index.html`).
-- **Database** → a **remote libsql database on Turso**, reached via
-  two environment variables. The function and the standalone server
-  share all hosting logic (`server/src/host.ts`): the DB connection
-  is opened lazily and cached per warm instance, the drizzle
-  migrations are applied **only if the tables are absent** (from the
-  embedded copy in `server/src/migrations-data.ts`, generated from
-  `drizzle/*.sql` by `scripts/embed-migrations.mjs`), and the
-  actions' `ensure*` seed functions then create the demo vault on
-  first read. A brand-new empty Turso database needs **no manual
-  setup** — the first page load builds and seeds it.
+- **Data** → nothing to set up. The demo is public and has no accounts,
+  so each request runs on its own in-memory copy of the demo seed
+  (`server/src/sandbox.ts`, Node's built-in SQLite). A visitor's changes
+  are kept in their own browser (`client/src/demoLog.ts`) and replayed on
+  each request, so nobody sees anyone else's edits. The **Demo** chip
+  resets them. To use one shared database instead, set `DEMO_SANDBOX=0`,
+  `DATABASE_URL` and `DATABASE_AUTH_TOKEN` (any libsql/Turso database;
+  tables and seed are created on first load). Visitors then share edits.
 - **Runtime** → Vercel's standard **Node.js runtime**. (An earlier
   version pinned Vercel's Bun public-beta runtime via `bunVersion`
   in `vercel.json` while the function file also declared
@@ -156,7 +157,7 @@ This repo is wired for the serverless shape instead:
   log. `bunVersion` is removed; Bun remains the package manager and
   builds the client, which is build-time only.) Two structural
   choices keep the Node function alive and diagnosable:
-  - The remote database is reached through the **web builds** of
+  - A shared remote database, if used, is reached through the **web builds** of
     `@libsql/client` and `drizzle-orm` (`@libsql/client/web`,
     `drizzle-orm/libsql/web`) — pure JavaScript over HTTPS/WSS. The
     default Node builds eagerly import the native `libsql` addon at
@@ -171,46 +172,15 @@ This repo is wired for the serverless shape instead:
     platform 500. If `/actions` ever 500s, the response body IS the
     diagnosis.
 
-**Step 1 — create the free Turso database** (dashboard only, no CLI):
-
-1. Sign in at [turso.tech](https://turso.tech) → **Databases** →
-   **Create Database**. Name it (e.g. `graded-vault-demo`), pick the
-   group/location nearest your Vercel region, create.
-2. Open the new database → **Connect** (or the **⋯** menu) →
-   **Create Token** — a read/write token with no expiry is fine for a
-   demo. Copy the two values it shows you:
-   - the database URL, shaped `libsql://<db-name>-<org>.turso.io`
-   - the auth token (shown once — copy it now)
-
-**Step 2 — import the repo into Vercel:**
-
-1. [vercel.com](https://vercel.com) → **Add New → Project** → import
-   this GitHub repository. Root directory: the repo root (default).
-2. Vercel reads `vercel.json`, so framework/build/output settings are
-   already correct — don't override them.
-3. Before deploying, open **Environment Variables** and add:
-   - `DATABASE_URL` = the `libsql://…` URL from step 1
-   - `DATABASE_AUTH_TOKEN` = the token from step 1
-4. **Deploy.** First load is a cold start: the function creates the
-   schema and seeds the demo vault (a few seconds), after which the
-   dashboard behaves exactly like the local demo — including the
-   demo-mode stubs: **live research, scout hunts, and slab OCR stay
-   stubbed and labeled on Vercel too.** To reset the demo data,
-   delete the Turso database and create a fresh one (updating the two
-   env vars), or clear its tables — the next cold start rebuilds it.
-
-**Free-tier notes:** Hobby functions default to a 10s timeout; the
-function asks for 60s (the Hobby cap, and what a seeding cold start
-may need). Hobby also pauses nothing and charges nothing at demo
-traffic levels; Turso's free tier is far larger than this demo will
-ever use. Scheduled jobs (the Muse runtime's crons in `space.json`)
-do not exist on Vercel — refresh/sweep still only happen from the UI.
+**Deploy:** in [Vercel](https://vercel.com), **Add New → Project**,
+import this repository and deploy. `vercel.json` already holds the
+build settings and no environment variables are needed. Live research,
+scout hunts and slab OCR stay stubbed and labeled on Vercel too.
 
 ## Layout
 
 - `client/` — React 19 + Recharts + Tailwind 4 single-page app
-  (`client/src/App.tsx`), vaporwave light/dark themes that follow the
-  OS setting, WCAG 2.1 AA target. `client/build-standalone.mjs` builds
+  (`client/src/App.tsx`), a permanent dark vaporwave theme (Night Vapor), WCAG 2.1 AA target. `client/build-standalone.mjs` builds
   it outside the Muse runtime; `client/build.mjs` is the runtime's
   own build shim.
 - `server/` — Bun server actions + Drizzle schema, plus
