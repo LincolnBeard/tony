@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, fileToBase64 } from "@hatch/space-sdk/client";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, type ApiResponse } from "./api";
-import { clearDemoLog, demoLogSize, subscribeDemoLog } from "./demoLog";
+import { canUndo, clearDemoLog, demoLogSize, forgetWrite, subscribeDemoLog } from "./demoLog";
 
 type Portfolio = ApiResponse<typeof api, "getPortfolio">;
 type Card = Portfolio["cards"][number];
@@ -533,7 +533,7 @@ function LauncherGlyph({ id }: { id: string }) {
 
 /* One short message above the tab bar. It goes away by itself, but waits
    while it is hovered or focused. */
-type NoticeT = { text: string; failed?: boolean };
+type NoticeT = { text: string; failed?: boolean; undo?: () => void };
 function Notice({ notice, onClose }: { notice: NoticeT | null; onClose: () => void }) {
   const [held, setHeld] = useState(false);
   const closeRef = useRef(onClose);
@@ -549,6 +549,7 @@ function Notice({ notice, onClose }: { notice: NoticeT | null; onClose: () => vo
       {notice && (
         <div className="notice" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
           <span className="notice-text">{notice.text}</span>
+          {notice.undo && <button type="button" onClick={notice.undo} className="notice-undo">Undo</button>}
         </div>
       )}
     </div>
@@ -2586,14 +2587,23 @@ export function App() {
      nothing flickers back in between. */
   const [patches, setPatches] = useState<{ patch: Patch; done: boolean }[]>([]);
   const savingRef = useRef(0);
+  const dataRef = useRef<Portfolio | undefined>(undefined);
   const [notice, setNotice] = useState<NoticeT | null>(null);
-  const save = async (patch: Patch, write: () => Promise<unknown>) => {
+  /* `undo` names the change and the write to take back. Undo drops that
+     write from the visitor's log, so replay rebuilds the exact state from
+     before it; the screen as it was stands in until the refetch lands. */
+  const save = async (patch: Patch, write: () => Promise<unknown>, undo?: { text: string; action: string; args: unknown }) => {
     const entry = { patch, done: false };
+    const before = dataRef.current;
     setPatches(p => [...p, entry]);
-    setNotice(null);
     savingRef.current++;
+    const written = write();
+    setNotice(undo && before && canUndo() ? {
+      text: undo.text,
+      undo: () => void save(() => before, async () => { await written; forgetWrite(undo.action, undo.args); }),
+    } : null);
     try {
-      await write();
+      await written;
       entry.done = true;
       await qc.invalidateQueries({ queryKey: ["portfolio"] });
     } catch {
@@ -2603,15 +2613,18 @@ export function App() {
     if (--savingRef.current === 0) setPatches(p => p.filter(x => !x.done));
   };
   const setWatch = (args: { id: number; status?: string; maxBuyUsd?: number }) =>
-    void save(patchWatch(args.id, w => ({ ...w, ...args })), () => api.updateWatchlistItem(args));
-  const removeWatch = (id: number) => void save(patchWatch(id, () => null), () => api.removeWatchItem({ id }));
+    void save(patchWatch(args.id, w => ({ ...w, ...args })), () => api.updateWatchlistItem(args),
+      args.status === "Pass" ? { text: "Passed", action: "updateWatchlistItem", args } : undefined);
+  const removeWatch = (id: number) => void save(patchWatch(id, () => null), () => api.removeWatchItem({ id }), { text: "Removed", action: "removeWatchItem", args: { id } });
   const passFinding = (source: "deal" | "listing", id: number) =>
-    void save(patchFinding(source, id, null), () => source === "deal" ? api.passDeal({ id }) : api.passListing({ id }));
+    void save(patchFinding(source, id, null), () => source === "deal" ? api.passDeal({ id }) : api.passListing({ id }),
+      { text: "Passed", action: source === "deal" ? "passDeal" : "passListing", args: { id } });
   /* Ended is terminal across both stores: no sweep brings it back. */
   const endFinding = (source: "deal" | "listing", id: number) =>
-    void save(patchFinding(source, id, "gone"), () => api.markFindingEnded({ source, id }));
+    void save(patchFinding(source, id, "gone"), () => api.markFindingEnded({ source, id }), { text: "Marked ended", action: "markFindingEnded", args: { source, id } });
   const setFindingStatus = (id: number, status: "bought" | "live") =>
-    void save(patchFinding("deal", id, status), () => api.updateFindingStatus({ id, status }));
+    void save(patchFinding("deal", id, status), () => api.updateFindingStatus({ id, status }),
+      status === "bought" ? { text: "Marked bought", action: "updateFindingStatus", args: { id, status } } : undefined);
   /* Owner management mutations (Oct 14, 2026 — spec Q/R) */
   const addWatchMut = useMutation({ mutationFn: (args: { name: string; setName?: string; cardNumber?: string; intent?: "raw" | "graded"; gradeLabel?: string; maxBuyUsd?: number; referenceUsd?: number; referenceSource?: string }) => api.addWatchItem(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   const dispositionMut = useMutation({ mutationFn: (args: { cert: string; disposition: "sold" | "traded"; salePriceUsd?: number; date?: string; note?: string }) => api.markCardDisposition(args), onSuccess: () => { qc.invalidateQueries({ queryKey: ["portfolio"] }); closeDetail(); } });
@@ -2644,7 +2657,8 @@ export function App() {
   const [applyDraft, setApplyDraft] = useState<{ scoutId: string; nonce: number; cfg: ScoutCfgFull } | null>(null);
   const [applyPickFor, setApplyPickFor] = useState<string | null>(null);
   const dismissSuggestion = (signature: string) =>
-    void save(d => ({ ...d, suggestions: d.suggestions.filter(x => x.signature !== signature) }), () => api.dismissSuggestion({ signature }));
+    void save(d => ({ ...d, suggestions: d.suggestions.filter(x => x.signature !== signature) }), () => api.dismissSuggestion({ signature }),
+      { text: "Dismissed", action: "dismissSuggestion", args: { signature } });
   const sweepMut = useMutation({
     mutationFn: () => api.scoutSweep({}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }),
@@ -2653,7 +2667,7 @@ export function App() {
   const exitDraftMut = useMutation({ mutationFn: (args: { cert: string }) => api.createExitDraft(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   const updateExit = (args: { id: number; status: "draft" | "listed" | "sold"; salePrice?: number | null; soldDate?: string | null }) =>
     void save(args.status === "sold" ? d => d /* fee and net come from the server */ : patchExit(args.id, args.status), () => api.updateExitDraft(args));
-  const deleteExit = (id: number) => void save(patchExit(id, null), () => api.deleteExitDraft({ id }));
+  const deleteExit = (id: number) => void save(patchExit(id, null), () => api.deleteExitDraft({ id }), { text: "Draft deleted", action: "deleteExitDraft", args: { id } });
   const updateCostMut = useMutation({ mutationFn: (args: { cert: string; costUsd: number | null; note?: string | null; date?: string | null }) => api.updateCardCost(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   /* Density is TERMINAL, permanently (Oct 9): there is no density
      switch anywhere in the UI. Any 'v2-density' preference stored by
@@ -3132,6 +3146,7 @@ export function App() {
   }, []);
 
   const data = useMemo(() => q.data && patches.reduce((d, p) => p.patch(d), q.data), [q.data, patches]);
+  useLayoutEffect(() => { dataRef.current = data; }, [data]);
   /* Passed suggestions render NOWHERE: the server already withholds them,
      and this client filter is the second lock — the instant the owner picks
      Pass, the card is gone from watchlist, vintage, warnings and avoids,

@@ -37,6 +37,15 @@ function save(next: Entry[]) {
   listeners.forEach(fn => fn());
 }
 
+// Undo needs the log, so a server that keeps its own database offers none.
+let sandboxed = false;
+export const canUndo = () => sandboxed;
+/** Drops the latest matching write, so replay no longer includes it. */
+export function forgetWrite(action: string, args: unknown): void {
+  const i = log.map(e => e.action === action && JSON.stringify(e.args) === JSON.stringify(args)).lastIndexOf(true);
+  if (i >= 0) save(log.filter((_, at) => at !== i));
+}
+
 export const demoLogSize = () => log.length;
 export const clearDemoLog = () => save([]);
 export function subscribeDemoLog(fn: () => void): () => void {
@@ -51,7 +60,8 @@ export async function demoFetch(input: RequestInfo | URL, init?: RequestInit): P
   if (typeof init?.body !== "string") return fetch(input, init);
   const body = JSON.parse(init.body) as { action: string; args: unknown };
   const response = await fetch(input, log.length > 0 ? { ...init, body: JSON.stringify({ ...body, log }) } : init);
-  if (response.ok && response.headers.get(HEADER) === "1" && WRITES.has(body.action)) {
+  sandboxed = response.headers.get(HEADER) === "1";
+  if (response.ok && sandboxed && WRITES.has(body.action)) {
     const result = (await response.clone().json()) as { data?: { ok?: boolean } };
     if (result.data?.ok !== false) save([...log, { action: body.action, args: body.args }].slice(-MAX_ENTRIES));
   }

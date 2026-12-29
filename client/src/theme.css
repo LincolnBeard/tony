@@ -1170,6 +1170,11 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
   font-size: 16px; font-weight: 500; transition: opacity .18s ease-out, transform .18s ease-out;
 }
 @starting-style { .notice { opacity: 0; transform: translateY(8px); } }
+.notice-undo {
+  flex: none; min-width: 44px; min-height: 44px; margin-right: -8px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  background: none; border: 0; font: inherit; font-weight: 600; color: var(--accent-ink);
+}
+.notice-undo:hover { background: var(--hover-bg); }
 .notice-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px) { .notice-slot { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
 @media (prefers-reduced-motion: reduce) { .notice { transition: none; } }
