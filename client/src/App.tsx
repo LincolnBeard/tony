@@ -17,6 +17,22 @@ type ScanResult = ApiResponse<typeof api, "scanSlabPhoto">;
 
 const fmt = (n: number | null | undefined) => n == null ? "—" : "$" + n.toLocaleString("en-US", { maximumFractionDigits: n % 1 === 0 ? 0 : 2 });
 const pct = (n: number) => n.toFixed(1) + "%";
+/* Portfolio edits applied on screen before the server confirms them. */
+type Patch = (d: Portfolio) => Portfolio;
+const patchWatch = (id: number, edit: (w: WatchItem) => WatchItem | null): Patch => d =>
+  ({ ...d, watchlist: d.watchlist.flatMap(w => { const n = w.id === id ? edit(w) : w; return n ? [n] : []; }) });
+/* A listing can sit in both stores; an edit covers its twin too, as the
+   server's does. status null = passed, so it leaves every list. */
+const patchFinding = (source: "deal" | "listing", id: number, status: string | null): Patch => d => {
+  const url = (source === "deal" ? d.deals : d.listings).find(x => x.id === id)?.listingUrl ?? d.ledger.find(x => x.source === source && x.id === id)?.listingUrl;
+  const key = canonListingKey(url);
+  const edit = <T extends { id: number; listingUrl: string | null; status: string }>(rows: T[], sourceOf: (x: T) => string): T[] =>
+    rows.flatMap(x => (x.id === id && sourceOf(x) === source) || (key !== "" && canonListingKey(x.listingUrl) === key) ? (status == null ? [] : [{ ...x, status }]) : [x]);
+  return { ...d, deals: edit(d.deals, () => "deal"), listings: edit(d.listings, () => "listing"), ledger: edit(d.ledger, x => x.source) };
+};
+const patchExit = (id: number, status: string | null): Patch => d =>
+  ({ ...d, v2: { ...d.v2, exits: d.v2.exits.flatMap(x => x.id !== id ? [x] : status == null ? [] : [{ ...x, status }]) } });
+
 /* Liveness freshness: every live finding carries the timestamp of its
    last successful liveness check (capture-time check, then re-verified
    every 2-hourly sweep). Rendered on every finding card so the owner can see
@@ -513,6 +529,30 @@ const LAUNCHER_GLYPHS: Record<string, string[]> = {
 };
 function LauncherGlyph({ id }: { id: string }) {
   return <GlyphSvg paths={LAUNCHER_GLYPHS[id] ?? LAUNCHER_GLYPHS.market!} size={26} />;
+}
+
+/* One short message above the tab bar. It goes away by itself, but waits
+   while it is hovered or focused. */
+type NoticeT = { text: string; failed?: boolean };
+function Notice({ notice, onClose }: { notice: NoticeT | null; onClose: () => void }) {
+  const [held, setHeld] = useState(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!notice || held) return;
+    const t = window.setTimeout(() => { closeRef.current(); }, 8000);
+    return () => window.clearTimeout(t);
+  }, [notice, held]);
+  useEffect(() => { if (!notice) setHeld(false); }, [notice]);
+  return (
+    <div className="notice-slot" role={notice?.failed ? "alert" : "status"}>
+      {notice && (
+        <div className="notice" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+          <span className="notice-text">{notice.text}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /* Demo label + reset. On the hosted demo a visitor's changes live only
@@ -1930,7 +1970,7 @@ function WatchAccrualLine({ points, maxBuyUsd }: { points: WatchPointLike[]; max
 
 /* Per-item owner controls: edit max-buy inline, remove with an explicit
    confirm step. Removal hides the item everywhere and stops its scout. */
-function WatchManageControls({ w, busy, onSaveMaxBuy, onRemove }: { w: WatchItem; busy: boolean; onSaveMaxBuy: (id: number, maxBuy: number) => void; onRemove: (id: number) => void }) {
+function WatchManageControls({ w, onSaveMaxBuy, onRemove }: { w: WatchItem; onSaveMaxBuy: (id: number, maxBuy: number) => void; onRemove: (id: number) => void }) {
   const [editing, setEditing] = useState(false);
   const [mb, setMb] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -1940,8 +1980,8 @@ function WatchManageControls({ w, busy, onSaveMaxBuy, onRemove }: { w: WatchItem
     <div className="mt-3" style={{ borderTop: "1px solid var(--hairline)", paddingTop: "10px" }}>
       {!editing && !confirming && (
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => { const cur = maxBuyOf(w); setMb(cur != null ? String(cur) : ""); setEditing(true); }} disabled={busy} aria-label={`Edit max buy for ${w.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>{`Max buy${maxBuyOf(w) != null ? `: ${fmt(maxBuyOf(w))}` : ""}`}</button>
-          <button onClick={() => setConfirming(true)} disabled={busy} aria-label={`Remove ${w.name} from the watchlist`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Remove</button>
+          <button onClick={() => { const cur = maxBuyOf(w); setMb(cur != null ? String(cur) : ""); setEditing(true); }} aria-label={`Edit max buy for ${w.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>{`Max buy${maxBuyOf(w) != null ? `: ${fmt(maxBuyOf(w))}` : ""}`}</button>
+          <button onClick={() => setConfirming(true)} aria-label={`Remove ${w.name} from the watchlist`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Remove</button>
         </div>
       )}
       {editing && (
@@ -1949,15 +1989,15 @@ function WatchManageControls({ w, busy, onSaveMaxBuy, onRemove }: { w: WatchItem
           <label className="grid gap-1 text-sm font-semibold flex-1 min-w-[140px]" style={{ color: "var(--dim)" }}>Max buy (USD)
             <input aria-label={`New max buy for ${w.name} in US dollars`} value={mb} onChange={e => setMb(e.target.value)} inputMode="decimal" placeholder="e.g. 120" className={inputCls} style={inputStyle} />
           </label>
-          <button type="submit" disabled={busy || mb.trim() === "" || isNaN(Number(mb)) || Number(mb) <= 0} aria-label={`Save max buy for ${w.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-50" style={{ background: "var(--hold)", color: "var(--ink-on-fill)" }}>Save</button>
-          <button type="button" onClick={() => setEditing(false)} disabled={busy} aria-label="Cancel max buy edit" className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
+          <button type="submit" disabled={mb.trim() === "" || isNaN(Number(mb)) || Number(mb) <= 0} aria-label={`Save max buy for ${w.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-50" style={{ background: "var(--hold)", color: "var(--ink-on-fill)" }}>Save</button>
+          <button type="button" onClick={() => setEditing(false)} aria-label="Cancel max buy edit" className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
         </form>
       )}
       {confirming && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Confirm removal of ${w.name}`}>
           <p className="text-sm font-medium" style={{ color: "var(--dim)" }}>Remove this target?</p>
-          <button onClick={() => onRemove(w.id)} disabled={busy} aria-label={`Confirm removal of ${w.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-50" style={{ background: "var(--sell)", color: "var(--ink-on-fill)" }}>Yes, remove</button>
-          <button onClick={() => setConfirming(false)} disabled={busy} aria-label="Cancel removal" className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
+          <button onClick={() => onRemove(w.id)} aria-label={`Confirm removal of ${w.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-50" style={{ background: "var(--sell)", color: "var(--ink-on-fill)" }}>Yes, remove</button>
+          <button onClick={() => setConfirming(false)} aria-label="Cancel removal" className="touch-target rounded-full px-4 py-2 text-sm font-semibold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
         </div>
       )}
     </div>
@@ -2539,13 +2579,41 @@ export function App() {
      The updateCardValue server action stays dormant; values come
      from the refresh/comp system (no card is locked — the
      owner-kept lock system was removed Oct 14, 2026). */
-  const updateWatch = useMutation({
-    mutationFn: (args: { id: number; status?: string; priceContext?: string; maxBuyUsd?: number | null; setName?: string; cardNumber?: string; intent?: string; gradeLabel?: string }) => api.updateWatchlistItem(args),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }),
-  });
+  /* ——— Instant updates ———
+     A change shows at once as a patch over the server's data and is
+     saved behind it. A failed save drops its own patch only; saved ones
+     are dropped together once the last refetch holds them all, so
+     nothing flickers back in between. */
+  const [patches, setPatches] = useState<{ patch: Patch; done: boolean }[]>([]);
+  const savingRef = useRef(0);
+  const [notice, setNotice] = useState<NoticeT | null>(null);
+  const save = async (patch: Patch, write: () => Promise<unknown>) => {
+    const entry = { patch, done: false };
+    setPatches(p => [...p, entry]);
+    setNotice(null);
+    savingRef.current++;
+    try {
+      await write();
+      entry.done = true;
+      await qc.invalidateQueries({ queryKey: ["portfolio"] });
+    } catch {
+      setPatches(p => p.filter(x => x !== entry));
+      setNotice({ text: "Not saved. Try again.", failed: true });
+    }
+    if (--savingRef.current === 0) setPatches(p => p.filter(x => !x.done));
+  };
+  const setWatch = (args: { id: number; status?: string; maxBuyUsd?: number }) =>
+    void save(patchWatch(args.id, w => ({ ...w, ...args })), () => api.updateWatchlistItem(args));
+  const removeWatch = (id: number) => void save(patchWatch(id, () => null), () => api.removeWatchItem({ id }));
+  const passFinding = (source: "deal" | "listing", id: number) =>
+    void save(patchFinding(source, id, null), () => source === "deal" ? api.passDeal({ id }) : api.passListing({ id }));
+  /* Ended is terminal across both stores: no sweep brings it back. */
+  const endFinding = (source: "deal" | "listing", id: number) =>
+    void save(patchFinding(source, id, "gone"), () => api.markFindingEnded({ source, id }));
+  const setFindingStatus = (id: number, status: "bought" | "live") =>
+    void save(patchFinding("deal", id, status), () => api.updateFindingStatus({ id, status }));
   /* Owner management mutations (Oct 14, 2026 — spec Q/R) */
   const addWatchMut = useMutation({ mutationFn: (args: { name: string; setName?: string; cardNumber?: string; intent?: "raw" | "graded"; gradeLabel?: string; maxBuyUsd?: number; referenceUsd?: number; referenceSource?: string }) => api.addWatchItem(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
-  const removeWatchMut = useMutation({ mutationFn: (args: { id: number }) => api.removeWatchItem(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   const dispositionMut = useMutation({ mutationFn: (args: { cert: string; disposition: "sold" | "traded"; salePriceUsd?: number; date?: string; note?: string }) => api.markCardDisposition(args), onSuccess: () => { qc.invalidateQueries({ queryKey: ["portfolio"] }); closeDetail(); } });
   /* ——— Raw / Ungraded (Oct 15, 2026): the Collection mode toggle
      state lives beside the other Collection state and is never reset
@@ -2575,29 +2643,18 @@ export function App() {
      Save. Dismiss persists the signature under the PASS rule. */
   const [applyDraft, setApplyDraft] = useState<{ scoutId: string; nonce: number; cfg: ScoutCfgFull } | null>(null);
   const [applyPickFor, setApplyPickFor] = useState<string | null>(null);
-  const dismissSuggestionMut = useMutation({ mutationFn: (args: { signature: string }) => api.dismissSuggestion(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
-  const passDealMut = useMutation({
-    mutationFn: (args: { id: number }) => api.passDeal(args),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }),
-  });
-  const findingStatusMut = useMutation({
-    mutationFn: (args: { id: number; status: "bought" | "gone" | "live" }) => api.updateFindingStatus(args),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }),
-  });
+  const dismissSuggestion = (signature: string) =>
+    void save(d => ({ ...d, suggestions: d.suggestions.filter(x => x.signature !== signature) }), () => api.dismissSuggestion({ signature }));
   const sweepMut = useMutation({
     mutationFn: () => api.scoutSweep({}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }),
   });
   /* ——— V2 state ——— */
   const exitDraftMut = useMutation({ mutationFn: (args: { cert: string }) => api.createExitDraft(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
-  const exitUpdateMut = useMutation({ mutationFn: (args: { id: number; status: "draft" | "listed" | "sold"; salePrice?: number | null; soldDate?: string | null }) => api.updateExitDraft(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
-  const exitDeleteMut = useMutation({ mutationFn: (args: { id: number }) => api.deleteExitDraft(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
+  const updateExit = (args: { id: number; status: "draft" | "listed" | "sold"; salePrice?: number | null; soldDate?: string | null }) =>
+    void save(args.status === "sold" ? d => d /* fee and net come from the server */ : patchExit(args.id, args.status), () => api.updateExitDraft(args));
+  const deleteExit = (id: number) => void save(patchExit(id, null), () => api.deleteExitDraft({ id }));
   const updateCostMut = useMutation({ mutationFn: (args: { cert: string; costUsd: number | null; note?: string | null; date?: string | null }) => api.updateCardCost(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
-  const passListingMut = useMutation({ mutationFn: (args: { id: number }) => api.passListing(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
-  /* Closed / Ended (Oct 12, 2026): files the finding Gone with an
-     owner-reported reason — terminal across both stores, so sweeps
-     and refreshes can never bring the listing back. */
-  const endFindingMut = useMutation({ mutationFn: (args: { source: "deal" | "listing"; id: number }) => api.markFindingEnded(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   /* Density is TERMINAL, permanently (Oct 9): there is no density
      switch anywhere in the UI. Any 'v2-density' preference stored by
      an older build is cleared on load so it can never stick. */
@@ -3074,7 +3131,7 @@ export function App() {
     try { document.body.style.backgroundColor = "#160a30"; } catch { /* no document in SSR-ish probe */ }
   }, []);
 
-  const data = q.data;
+  const data = useMemo(() => q.data && patches.reduce((d, p) => p.patch(d), q.data), [q.data, patches]);
   /* Passed suggestions render NOWHERE: the server already withholds them,
      and this client filter is the second lock — the instant the owner picks
      Pass, the card is gone from watchlist, vintage, warnings and avoids,
@@ -3306,9 +3363,10 @@ export function App() {
       const sec = document.getElementById("v2-trenches"); if (!sec) return;
       const r = sec.getBoundingClientRect(); if (r.bottom < 0 || r.top > window.innerHeight) return;
       const k = e.key.toLowerCase();
-      if (k === "k") { if (trenchCurrent.dealId != null) findingStatusMut.mutate({ id: trenchCurrent.dealId, status: "live" }); setTrenchIdx(i => Math.min(i + 1, trenchItems.length - 1)); }
-      if (k === "p") { if (trenchCurrent.dealId != null) passDealMut.mutate({ id: trenchCurrent.dealId }); else passListingMut.mutate({ id: trenchCurrent.id }); setTrenchIdx(i => Math.min(i + 1, trenchItems.length - 1)); }
-      if (k === "e") { if (trenchCurrent.dealId != null) endFindingMut.mutate({ source: "deal", id: trenchCurrent.dealId }); else endFindingMut.mutate({ source: "listing", id: trenchCurrent.id }); setTrenchIdx(i => Math.min(i + 1, trenchItems.length - 1)); }
+      if (k === "k") { if (trenchCurrent.dealId != null) setFindingStatus(trenchCurrent.dealId, "live"); setTrenchIdx(i => Math.min(i + 1, trenchItems.length - 1)); }
+      /* these two remove the card, so the same index is already the next one */
+      if (k === "p") passFinding(trenchCurrent.dealId != null ? "deal" : "listing", trenchCurrent.dealId ?? trenchCurrent.id);
+      if (k === "e") endFinding(trenchCurrent.dealId != null ? "deal" : "listing", trenchCurrent.dealId ?? trenchCurrent.id);
       if (k === "o" && trenchCurrent.url) window.open(trenchCurrent.url, "_blank");
     };
     window.addEventListener("keydown", onKey);
@@ -3393,14 +3451,14 @@ export function App() {
       <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
         <div className="watch-head flex items-start justify-between gap-3">
           <p className="name-note font-medium"><span className="num" style={{ color: "var(--dim)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
-          <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
+          <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => setWatch({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
             <option>Watching</option><option>Bought</option><option>Pass</option>
           </select>
-          <button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
+          <button onClick={() => setWatch({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
         </div>
         {renderWatchFields(w)}
         <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
-        <WatchManageControls w={w} busy={updateWatch.isPending || removeWatchMut.isPending} onSaveMaxBuy={(id, mb) => updateWatch.mutate({ id, maxBuyUsd: mb })} onRemove={(id) => removeWatchMut.mutate({ id })} />
+        <WatchManageControls w={w} onSaveMaxBuy={(id, mb) => setWatch({ id, maxBuyUsd: mb })} onRemove={removeWatch} />
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
           {scout && <span className="inline-flex items-center gap-1.5 text-sm font-medium rounded-full px-2.5 py-1" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>{scout.name}</span>}
           {w.lastChecked
@@ -3727,7 +3785,7 @@ export function App() {
                   </div>
                   {drafts.length > 0 && (
                     <div className="mt-3 grid gap-3">
-                      {drafts.map(d => <ExitDraftCard key={d.id} draft={d} onUpdate={(args) => exitUpdateMut.mutate(args)} onDelete={(args) => exitDeleteMut.mutate(args)} />)}
+                      {drafts.map(d => <ExitDraftCard key={d.id} draft={d} onUpdate={updateExit} onDelete={(args) => deleteExit(args.id)} />)}
                     </div>
                   )}
                 </div>
@@ -4166,7 +4224,7 @@ export function App() {
                               <p className="text-sm mt-0.5 leading-relaxed" style={{ color: "var(--dim)" }}>{sg.basis}</p>
                               <p className="text-sm mt-1" style={{ color: "var(--faint)" }}>As of {sg.asOf}</p>
                             </div>
-                            <button onClick={() => dismissSuggestionMut.mutate({ signature: sg.signature })} aria-label={`Dismiss suggestion ${sg.label} — never suggest this again`} className="touch-target shrink-0 rounded-full px-2.5 py-1 text-sm font-semibold border" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}><GlyphSvg paths={["M6 6l12 12", "M18 6L6 18"]} size={18} /></button>
+                            <button onClick={() => dismissSuggestion(sg.signature)} aria-label={`Dismiss suggestion ${sg.label} — never suggest this again`} className="touch-target shrink-0 rounded-full px-2.5 py-1 text-sm font-semibold border" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}><GlyphSvg paths={["M6 6l12 12", "M18 6L6 18"]} size={18} /></button>
                           </div>
                           {applyPickFor === sg.signature ? (
                             <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Choose a scout for ${sg.label}`}>
@@ -4339,7 +4397,7 @@ export function App() {
                     <p className="font-medium mt-1">{w.name}</p>
                     {renderWatchFields(w)}
                     <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
-                    <WatchManageControls w={w} busy={updateWatch.isPending || removeWatchMut.isPending} onSaveMaxBuy={(id, mb) => updateWatch.mutate({ id, maxBuyUsd: mb })} onRemove={(id) => removeWatchMut.mutate({ id })} />
+                    <WatchManageControls w={w} onSaveMaxBuy={(id, mb) => setWatch({ id, maxBuyUsd: mb })} onRemove={removeWatch} />
                   </article>
                 ))}
               </div>
@@ -4363,9 +4421,9 @@ export function App() {
                     <span className="text-sm" style={{ color: "var(--faint)" }}>{t.marketplace} · listed {t.at}</span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <button onClick={() => { if (t.dealId != null) findingStatusMut.mutate({ id: t.dealId, status: "live" }); setTrenchIdx(i); }} aria-label={`Keep ${t.name} in Trenches`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold" style={{ background: "var(--hold)", color: "var(--ink-on-fill)" }}>Keep</button>
-                    <button onClick={() => { if (t.dealId != null) passDealMut.mutate({ id: t.dealId }); else passListingMut.mutate({ id: t.id }); }} aria-label={`Pass on ${t.name} — hide forever`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
-                    <button onClick={() => { if (t.dealId != null) endFindingMut.mutate({ source: "deal", id: t.dealId }); else endFindingMut.mutate({ source: "listing", id: t.id }); }} aria-label={`Ended: hide ${t.name} for good`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold border" style={{ borderColor: "var(--border)", color: "var(--dim)" }}>Ended</button>
+                    <button onClick={() => { if (t.dealId != null) setFindingStatus(t.dealId, "live"); setTrenchIdx(i); }} aria-label={`Keep ${t.name} in Trenches`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold" style={{ background: "var(--hold)", color: "var(--ink-on-fill)" }}>Keep</button>
+                    <button onClick={() => passFinding(t.dealId != null ? "deal" : "listing", t.dealId ?? t.id)} aria-label={`Pass on ${t.name} — hide forever`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
+                    <button onClick={() => endFinding(t.dealId != null ? "deal" : "listing", t.dealId ?? t.id)} aria-label={`Ended: hide ${t.name} for good`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold border" style={{ borderColor: "var(--border)", color: "var(--dim)" }}>Ended</button>
                     {t.url ? <a href={t.url} target="_blank" rel="noreferrer" aria-label={`Open listing for ${t.name}`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold text-center border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>Open</a> : <span className="touch-target rounded-full px-3 py-2.5 text-sm text-center" style={{ color: "var(--faint)", border: "1px dashed var(--border)" }}>No link</span>}
                   </div>
                 </article>
@@ -4688,14 +4746,14 @@ export function App() {
                       {!d.listingUrl && <span className="mr-auto text-sm font-medium" style={{ color: "var(--faint)" }}>No link on file</span>}
                       {!isBought && !isGone && d.source === "deal" && (
                         <>
-                          {isStale && <button onClick={() => findingStatusMut.mutate({ id: d.id, status: "live" })} aria-label={`Mark live: ${d.cardName}, checked by hand`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--hold)", color: "var(--hold)", background: "var(--surface-2)" }}>Mark live</button>}
-                          <button onClick={() => findingStatusMut.mutate({ id: d.id, status: "bought" })} aria-label={`Mark ${d.cardName} as bought in ledger`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--hold)", color: "var(--hold)", background: "rgba(0,0,0,0.3)" }}>Bought</button>
+                          {isStale && <button onClick={() => setFindingStatus(d.id, "live")} aria-label={`Mark live: ${d.cardName}, checked by hand`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--hold)", color: "var(--hold)", background: "var(--surface-2)" }}>Mark live</button>}
+                          <button onClick={() => setFindingStatus(d.id, "bought")} aria-label={`Mark ${d.cardName} as bought in ledger`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--hold)", color: "var(--hold)", background: "rgba(0,0,0,0.3)" }}>Bought</button>
                         </>
                       )}
                       {!isBought && !isGone && (
-                        <button onClick={() => endFindingMut.mutate({ source: d.source, id: d.id })} aria-label={`Ended: hide ${d.cardName} for good`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--border)", color: "var(--dim)", background: "rgba(0,0,0,0.3)" }}>Ended</button>
+                        <button onClick={() => endFinding(d.source, d.id)} aria-label={`Ended: hide ${d.cardName} for good`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--border)", color: "var(--dim)", background: "rgba(0,0,0,0.3)" }}>Ended</button>
                       )}
-                      {!isBought && <button onClick={() => d.source === "listing" ? passListingMut.mutate({ id: d.id }) : passDealMut.mutate({ id: d.id })} aria-label={`Pass on ${d.cardName} in ledger — remove forever`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>}
+                      {!isBought && <button onClick={() => passFinding(d.source, d.id)} aria-label={`Pass on ${d.cardName} in ledger — remove forever`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>}
                       {d.listingUrl && isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`Open listing for ${d.cardName} on ${d.marketplace} to check it`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold border" style={{ borderColor: "var(--trim)", color: "var(--trim)" }}>Open listing</a>}
                       {d.listingUrl && !isGone && !isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`View listing for ${d.cardName} on ${d.marketplace}`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>View listing on {d.marketplace.split("—")[0]?.trim() ?? d.marketplace}</a>}
                     </span>
@@ -4975,7 +5033,7 @@ export function App() {
             ))}
           </div>
           <div className="mt-4 grid gap-3 xl:grid-cols-2">
-            {(v2?.exits ?? []).map(d => <ExitDraftCard key={d.id} draft={d} onUpdate={(args) => exitUpdateMut.mutate(args)} onDelete={(args) => exitDeleteMut.mutate(args)} />)}
+            {(v2?.exits ?? []).map(d => <ExitDraftCard key={d.id} draft={d} onUpdate={updateExit} onDelete={(args) => deleteExit(args.id)} />)}
           </div>
           {(v2?.exits ?? []).length === 0 && <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>No drafts yet</p>}
           </div>
@@ -4996,14 +5054,14 @@ export function App() {
                 <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
                   <div className="watch-head flex items-start justify-between gap-3">
                     <p className="name-note font-medium"><span className="num" style={{ color: "var(--dim)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
-                    <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
+                    <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => setWatch({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                       <option>Watching</option><option>Bought</option><option>Pass</option>
                     </select>
-<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
+<button onClick={() => setWatch({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
                   </div>
                   {renderWatchFields(w)}
                   <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
-                  <WatchManageControls w={w} busy={updateWatch.isPending || removeWatchMut.isPending} onSaveMaxBuy={(id, mb) => updateWatch.mutate({ id, maxBuyUsd: mb })} onRemove={(id) => removeWatchMut.mutate({ id })} />
+                  <WatchManageControls w={w} onSaveMaxBuy={(id, mb) => setWatch({ id, maxBuyUsd: mb })} onRemove={removeWatch} />
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                     {scout && <span className="inline-flex items-center gap-1.5 text-sm font-medium rounded-full px-2.5 py-1" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>{scout.name}</span>}
                     {w.lastChecked && <span className="text-sm" style={{ color: "var(--faint)" }}>Checked {w.lastChecked}{w.status !== "Watching" ? ` · Status: ${w.status}` : ""}</span>}
@@ -5031,14 +5089,14 @@ export function App() {
                     <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
                       <div className="watch-head flex items-start justify-between gap-3">
                         <p className="name-note font-medium"><span className="num" style={{ color: "var(--dim)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
-                        <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
+                        <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => setWatch({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                           <option>Watching</option><option>Bought</option><option>Pass</option>
                         </select>
-<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
+<button onClick={() => setWatch({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
                       </div>
                       {renderWatchFields(w)}
                       <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
-                      <WatchManageControls w={w} busy={updateWatch.isPending || removeWatchMut.isPending} onSaveMaxBuy={(id, mb) => updateWatch.mutate({ id, maxBuyUsd: mb })} onRemove={(id) => removeWatchMut.mutate({ id })} />
+                      <WatchManageControls w={w} onSaveMaxBuy={(id, mb) => setWatch({ id, maxBuyUsd: mb })} onRemove={removeWatch} />
                       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                         {scout && <span className="inline-flex items-center gap-1.5 text-sm font-medium rounded-full px-2.5 py-1" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>{scout.name}</span>}
                         {w.lastChecked && <span className="text-sm" style={{ color: "var(--faint)" }}>Checked {w.lastChecked}{w.status !== "Watching" ? ` · Status: ${w.status}` : ""}</span>}
@@ -5075,7 +5133,7 @@ export function App() {
                   <p className="name-note font-medium"><span>{w.name}</span>{watchNote(w)}</p>
                   {renderWatchFields(w)}
                   <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
-                  <WatchManageControls w={w} busy={updateWatch.isPending || removeWatchMut.isPending} onSaveMaxBuy={(id, mb) => updateWatch.mutate({ id, maxBuyUsd: mb })} onRemove={(id) => removeWatchMut.mutate({ id })} />
+                  <WatchManageControls w={w} onSaveMaxBuy={(id, mb) => setWatch({ id, maxBuyUsd: mb })} onRemove={removeWatch} />
                   {(() => { const link = watchSearchLink(w); return <p className="mt-1.5"><a href={link.url} target="_blank" rel="noreferrer" aria-label={`See current asks on eBay for ${w.name}`} className="tap-link text-sm font-semibold underline" style={{ color: "var(--dim)" }}>See current asks on eBay</a></p>; })()}
                 </div>
               ))}
@@ -5361,6 +5419,7 @@ export function App() {
           camera FAB above is the capsule's glass sibling: same
           vapor-glass material, diameter ≈ capsule height, floating
           separately beside it, never covering content. */}
+      <Notice notice={notice} onClose={() => setNotice(null)} />
       <nav className="mobile-tab-bar" aria-label="Mobile navigation — Home, Deals, Vault, Scouts, Insights">
         <div className="grid grid-cols-5">
           {([

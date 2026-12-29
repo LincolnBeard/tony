@@ -1157,3 +1157,19 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 .sk-hero { height: 349px; }
 .sk-stats { height: 115px; margin-top: 16px; }
 @media (max-width: 767px) { .sk-bar { display: none; } .sk-hero { height: 675px; } .sk-stats { height: 216px; } }
+
+/* ——— Notice — one short message, above the phone tab bar ——— */
+.notice-slot {
+  position: fixed; left: 12px; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 90;
+  display: flex; justify-content: center; pointer-events: none;
+}
+.notice {
+  display: flex; align-items: center; gap: 8px; min-height: 52px; max-width: 100%; box-sizing: border-box;
+  padding: 4px 16px; border-radius: 999px; pointer-events: auto;
+  background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow);
+  font-size: 16px; font-weight: 500; transition: opacity .18s ease-out, transform .18s ease-out;
+}
+@starting-style { .notice { opacity: 0; transform: translateY(8px); } }
+.notice-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { .notice-slot { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .notice { transition: none; } }
