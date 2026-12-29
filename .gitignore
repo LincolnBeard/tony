@@ -19,6 +19,7 @@ client/dist/
 client/dist-cvm/
 server/dist/
 *.tsbuildinfo
+.tsbuildinfo*
 
 # Logs & OS noise
 *.log

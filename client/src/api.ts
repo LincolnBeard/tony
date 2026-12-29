@@ -8,8 +8,9 @@
 
 import type { Actions } from "../../server/src/actions";
 import { createActionClient } from "@hatch/space-sdk/client";
+import { demoFetch } from "./demoLog";
 
-export const api = createActionClient<typeof Actions>();
+export const api = createActionClient<typeof Actions>({ fetch: demoFetch as typeof fetch });
 
 // Re-exported for convenience so client code can do
 //

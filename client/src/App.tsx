@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, fileToBase64 } from "@hatch/space-sdk/client";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, type ApiResponse } from "./api";
+import { clearDemoLog, demoLogSize, subscribeDemoLog } from "./demoLog";
 
 type Portfolio = ApiResponse<typeof api, "getPortfolio">;
 type Card = Portfolio["cards"][number];
@@ -305,7 +306,6 @@ const WATCH_SEARCH_QUERIES: [string, string][] = [
   ["XY Secret", "Pokemon XY secret rare PSA 9"],
   ["Sun & Moon Mid-Modern", "Cosmic Eclipse Blastoise Piplup GX alt art"],
   ["Giratina V Alt", "Giratina V alt art Lost Origin PSA 10"],
-  ["Mega Gengar ex SIR", "Mega Gengar ex special illustration rare PSA 10"],
   ["Umbreon ex SIR", "Umbreon ex SIR Prismatic Evolutions"],
   ["Charizard ex SIR", "Charizard ex SIR Pokemon 151"],
 ];
@@ -438,6 +438,15 @@ const LAUNCHER_GLYPHS: Record<string, string[]> = {
 };
 function LauncherGlyph({ id }: { id: string }) {
   return <GlyphSvg paths={LAUNCHER_GLYPHS[id] ?? LAUNCHER_GLYPHS.market!} size={26} />;
+}
+
+/* Demo label + reset. On the hosted demo a visitor's changes live only
+   in this browser; once there are any, the chip offers to clear them. */
+function DemoChip({ changes, onReset }: { changes: number; onReset: () => void }) {
+  const cls = "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold border";
+  const style = { borderColor: "var(--chrome-edge)", color: "var(--text)", background: "var(--surface-2)" };
+  if (changes === 0) return <span className={cls} style={style}>Demo · sample data</span>;
+  return <button type="button" onClick={onReset} className={`touch-target ${cls}`} style={style} title="Your changes are saved in this browser only" aria-label="Demo, sample data. Reset your changes">Demo · <span style={{ color: "var(--accent-ink)" }}>Reset changes</span></button>;
 }
 
 /* Compact town clock chip — ALWAYS on Auto (the viewer's local time;
@@ -1319,10 +1328,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
 }
 
 /* ——— Chart series ———
-   The hardcoded per-card series that used to live here (Ditto's
-   hand-built points, the borrowed "category example" series plotted
-   on Giratina's page, Mega Gengar's aggregator raw trend) are
-   DELETED (owner, Oct 13): detail charts now plot ONLY the card's
+   Detail charts plot ONLY the card's
    own classified verified sold comps from sales evidence, built at
    render time — no borrowed series anywhere. */
 const MOMENTUM_SERIES = [
@@ -1398,7 +1404,7 @@ function GraderLabel({ card }: { card: Card }) {
   const kind = graderKind(card.grader);
   const bandSub = kind === "psa" ? "AUTHENTICATOR" : kind === "cgc" ? "CERTIFIED GUARANTY" : "BECKETT GRADING";
   /* FIX 1 (phase 2): card.name embeds variant descriptors after the
-     first " — " ("Mega Gengar ex — Special Illustration Rare"). The
+     first " — " ("Mew ex — Special Illustration Rare"). The
      character name alone goes in .l-name (clamped to 2 lines inside
      the FIXED-height label); the variant folds into the single-line
      set line, which truncates with an ellipsis — the label can never
@@ -1580,10 +1586,10 @@ function Sparkline({ values, width = 64, height = 20 }: { values: number[]; widt
   return <svg width={width} height={height} aria-hidden><polyline points={pts} fill="none" stroke={up ? "var(--hold)" : "var(--sell)"} strokeWidth="2" /></svg>;
 }
 function DeltaChip({ value }: { value: number | null }) {
-  if (value == null) return <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--faint)" }}>no 30d data</span>;
+  if (value == null) return <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--faint)" }}>no trend</span>;
   const up = value >= 0;
   const signed = `${up ? "+" : "-"}${Math.abs(value).toFixed(1)}%`;
-  return <span className="num text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: up ? "rgba(63,182,143,0.15)" : "rgba(224,90,58,0.15)", color: up ? "var(--hold)" : "var(--sell)" }} role="img" aria-label={`${up ? "Gain" : "Loss"} ${signed}`}><span aria-hidden>{up ? "▲" : "▼"} {signed}</span></span>;
+  return <span className="num text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: up ? "rgba(63,182,143,0.15)" : "rgba(224,90,58,0.15)", color: up ? "var(--hold)" : "var(--sell)" }} role="img" title="First to latest verified sale" aria-label={`${up ? "Gain" : "Loss"} ${signed}, first to latest verified sale`}><span aria-hidden>{up ? "▲" : "▼"} {signed}</span></span>;
 }
 
 /* ——— Decision block data (Oct 9): the standalone Advisor Calls
@@ -2081,7 +2087,6 @@ function ScoutSetupForm({ scoutName, config, busy, onSave }: { scoutName: string
    "official", never blended with the graded book. */
 type RawCardT = Portfolio["rawCards"][number];
 type RawTotalsT = Portfolio["rawTotals"];
-type RepricingT = Portfolio["repricing"];
 type RawForecastT = Portfolio["rawForecasts"][number];
 type RawPointT = Portfolio["rawPricePoints"][number];
 type RawSaleT = Portfolio["rawSales"][number];
@@ -2117,8 +2122,8 @@ function RawGraduateForm({ card, busy, onGraduate, onCancel }: { card: RawCardT;
   );
 }
 
-function RawCollectionView({ cards, totals, repricing, search, setSearch, sort, setSort, candidatesOnly, setCandidatesOnly, binderFilter, setBinderFilter, callFilter, setCallFilter, onOpen }: {
-  cards: RawCardT[]; totals: RawTotalsT; repricing: RepricingT;
+function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, candidatesOnly, setCandidatesOnly, binderFilter, setBinderFilter, callFilter, setCallFilter, onOpen }: {
+  cards: RawCardT[]; totals: RawTotalsT;
   search: string; setSearch: (v: string) => void;
   sort: "value" | "valueAsc" | "name"; setSort: (v: "value" | "valueAsc" | "name") => void;
   candidatesOnly: boolean; setCandidatesOnly: (v: boolean) => void;
@@ -2140,7 +2145,7 @@ function RawCollectionView({ cards, totals, repricing, search, setSearch, sort, 
        per-copy estValueUsd. The row renders lineValueUsd as its
        right-hand value and the per-copy figure only as a secondary
        "ea" note, so ordering by per-copy made multi-copy rows sit
-       out of sequence (a $30.63 ×3 row between $10.50 and $10
+       out of sequence (a multi-copy row between two cheaper
        singles). Per-copy stays only as a deterministic tie-break
        when two row totals are equal. This one comparator also
        orders the Grade candidates lens (same visible list). */
@@ -2156,7 +2161,7 @@ function RawCollectionView({ cards, totals, repricing, search, setSearch, sort, 
           breakdown (owner, Oct 15): one collection, one roll-up. */}
       <div className="quiet-panel p-4 sm:p-5" role="group" aria-label="Raw collection roll-up — estimated values">
         <p className="num font-display text-2xl font-bold">{totals.totalCards} cards · ~{fmt(Math.round(totals.totalEstUsd))} est.</p>
-        <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>Estimated raw NM · re-pricing: {repricing.rawRepricedRows} of {repricing.rawTotalRows} rows re-priced since the Oct 15, 2026 baseline{repricing.rawBaselineRows > 0 ? <> — {repricing.rawBaselineRows} still on Oct 15 values</> : " — complete"} · latest valuation {totals.valuedAsOf} — binder estimates priced from PriceCharting / TCGplayer only (PriceCharting ungraded for the exact printing first, TCGplayer Near Mint market when PriceCharting lacks it), re-priced on the daily refresh (grade candidates + top rows every run, full binder roughly weekly). This total is the same live raw figure Home adds to the graded official for the Total Collection Value; the graded official itself stays comp-based and excludes raw.</p>
+        <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>Sample raw NM estimates · {totals.valuedAsOf}</p>
       </div>
 
       {/* Controls: search on its own line; the labeled filters +
@@ -2352,7 +2357,7 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
             ))}
           </div>
         ) : (
-          <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--dim)" }}><strong style={{ color: "var(--text)" }}>Insufficient signal — raw basis.</strong> Not enough raw-market history to publish an honest range yet: a raw forecast needs at least 3 raw data points (raw sold comps and/or dated raw re-pricings) in the last 180 days, with the latest no more than 90 days old. The daily refresh is building that history now — the first refreshes establish baselines and forecasts light up as it accrues. Graded sales of this card are never used here.</p>
+          <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--dim)" }}><strong style={{ color: "var(--text)" }}>Insufficient signal — raw basis.</strong> Not enough raw-market history to publish an honest range yet: a raw forecast needs at least 3 raw data points (raw sold comps and/or dated raw re-pricings) in the last 180 days, with the latest no more than 90 days old. Graded sales of this card are never used here.</p>
         )}
         <p className="mt-3 text-xs" style={{ color: "var(--faint)" }}>Ranges from raw sold comps + raw price history only — scenarios, not predictions. Graded at horizon against this row&apos;s raw estimate, same as the graded engine.</p>
       </div>
@@ -2385,6 +2390,9 @@ export function App() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["portfolio"], queryFn: () => api.getPortfolio({}) });
   const refresh = useMutation({ mutationFn: () => api.refreshPrices({}), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
+
+  const demoChanges = useSyncExternalStore(subscribeDemoLog, demoLogSize);
+  const resetDemo = () => { clearDemoLog(); void qc.invalidateQueries({ queryKey: ["portfolio"] }); };
 
   const [search, setSearch] = useState("");
   const [graderFilter, setGraderFilter] = useState("All");
@@ -3068,7 +3076,7 @@ export function App() {
   const scenarios = [
     { label: "Conservative", desc: "Vintage holds, modern cools, high-pop cards flat", rows: [{ h: "6 mo", mult: 0.97 }, { h: "12 mo", mult: 1.0 }, { h: "24 mo", mult: 1.05 }] },
     { label: "Base", desc: "Steady collector demand, blue-chips grind up", rows: [{ h: "6 mo", mult: 1.04 }, { h: "12 mo", mult: 1.08 }, { h: "24 mo", mult: 1.18 }] },
-    { label: "Bullish", desc: "Vintage breakout + Gengar / modern momentum holds", rows: [{ h: "6 mo", mult: 1.12 }, { h: "12 mo", mult: 1.25 }, { h: "24 mo", mult: 1.55 }] },
+    { label: "Bullish", desc: "Vintage breakout, modern momentum holds", rows: [{ h: "6 mo", mult: 1.12 }, { h: "12 mo", mult: 1.25 }, { h: "24 mo", mult: 1.55 }] },
   ];
 
   const top5 = useMemo(() => [...active].filter(c => c.effectiveUsd != null).sort((a, b) => (b.effectiveUsd ?? 0) - (a.effectiveUsd ?? 0)).slice(0, 5), [active]);
@@ -3087,18 +3095,19 @@ export function App() {
   /* Deal alerts with PicClick removed — the alert count and list both
      derive from this filtered set. Closed-auction guard (Oct 12, 2026):
      an auction-ending alert whose auction has closed NEVER renders on
-     Home again — the server retires the Fanatics Giratina alert to
+     Home again — the server retires a closed alert to
      status 'resolved_closed' (ensureClosedAuctionAlerts) and excludes
      it from the payload; this client check is the second lock, keyed
-     to the same close instant the Giratina detail panel uses, so a
+     to the close instant, so a
      stale row can never present a closed lot as a live alert. */
   const visibleAlerts = useMemo(() => (v2?.alerts ?? []).filter(a => {
     if (isPicClickUrl(a.listingUrl)) return false;
     if (a.status === "resolved_closed") return false;
     return true;
   }), [v2]);
-  const salesByCert = useMemo(() => { const m = new Map<string, Portfolio["sales"]>(); for (const s of data?.sales ?? []) { const a = m.get(s.cardCert) ?? []; a.push(s); m.set(s.cardCert, a); } return m; }, [data]);
-  const cardChange30 = (cert: string): number | null => {
+  /* Oldest → newest, so every trend line reads left to right in time. */
+  const salesByCert = useMemo(() => { const m = new Map<string, Portfolio["sales"]>(); for (const s of [...(data?.sales ?? [])].sort((a, b) => a.saleDate.localeCompare(b.saleDate))) { const a = m.get(s.cardCert) ?? []; a.push(s); m.set(s.cardCert, a); } return m; }, [data]);
+  const cardSaleChange = (cert: string): number | null => {
     const vs = (salesByCert.get(cert) ?? []).filter(s => s.verified).slice().sort((a, b) => a.saleDate.localeCompare(b.saleDate));
     if (vs.length < 2) return null;
     const first = vs[0]!; const last = vs[vs.length - 1]!;
@@ -3160,32 +3169,11 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trenchCurrent, trenchItems.length]);
-  /* Update health (Oct 12, 2026 — the owner: "ensure updates are
-     happening"): the two update pipelines and their last real runs,
-     read straight from the stored logs so Home proves freshness
-     instead of asserting it. The daily price refresh logs as
-     "Daily price refresh — …" and records a FAILED research dispatch
-     in that same summary when one happens; scout sweeps log per
-     scout in data.sweeps. */
-  const updateHealth = useMemo(() => {
-    const logs = data?.logs ?? [];
-    const dailyLog = logs.find(l => l.summary.startsWith("Daily price refresh")) ?? null;
-    const dailyFailed = dailyLog ? dailyLog.summary.includes("Research dispatch FAILED") : false;
-    const lastLog = logs[0] ?? null;
-    const lastSweepAt = data?.sweeps?.[0]?.sweptAt ?? null;
-    return { dailyLog, dailyFailed, lastLog, lastSweepAt };
-  }, [data]);
   const delta30 = useMemo(() => {
     const snaps = data?.snapshots ?? [];
     if (snaps.length < 2) return null;
     const last = snaps[snaps.length - 1]!; const first = snaps[0]!;
     return first.totalUsd > 0 ? Math.round(((last.totalUsd - first.totalUsd) / first.totalUsd) * 1000) / 10 : null;
-  }, [data]);
-  const nextSweepLabel = useMemo(() => {
-    const lastSweep = data?.sweeps[0]?.sweptAt;
-    if (!lastSweep) return "—";
-    const next = new Date(new Date(lastSweep).getTime() + 2 * 3600 * 1000);
-    return next.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   }, [data]);
 
   if (q.isPending) return <div className="min-h-screen px-5 py-16 text-center" style={{ background: "var(--bg)", color: "var(--dim)" }}>Opening the vault…</div>;
@@ -3358,6 +3346,7 @@ export function App() {
                 </ul>
               </nav>
               <div className="order-2 ml-auto flex items-center gap-2 shrink-0 lg:order-3">
+                <DemoChip changes={demoChanges} onReset={resetDemo} />
                 <TownClockChip now={todNow} phase={todPhase} />
               </div>
             </div>
@@ -3422,7 +3411,7 @@ export function App() {
                lives here: header, holo-tilt slab, stress test / flags,
                official / vault / checked values, Decision, market
                signals (bid/ask · pump/pop · Exit Desk), chart, History
-               (sales evidence), provenance + Giratina panels, the value
+               (sales evidence), provenance, the value
                editor — and BELOW all of it, the remaining sections
                to this card only. ——— */}
         {selected && (
@@ -3445,7 +3434,7 @@ export function App() {
                 the sections — each renders as its own individual
                 panel directly on the backdrop. EVERYTHING ELSE
                 (Forecast, the price/sales chart, provenance, the
-                Giratina panels, sales history, the value editor,
+                sales history, the value editor,
                 the rest) files UNDERNEATH the two-column zone
                 at full page width, in its existing order. Mobile
                 stacks: title, slab, tiles, the three sections, then
@@ -3521,7 +3510,7 @@ export function App() {
               </div>
               <div className="min-w-0">
             {(() => { const rf = (data?.v2.rocket.holdingFlags ?? []).find(f => f.cert === selected.cert); return rf ? <div className="quiet-panel mt-4 px-3.5 py-2.5 text-sm leading-relaxed" style={{ borderColor: "rgba(212,58,47,0.45)" }}><p><strong style={{ color: "var(--sell)" }}>🚀 Rocket stress test:</strong></p><p className="mt-1">the cheapest live ask for this card is <strong className="num">{fmt(rf.bestAsk)}</strong> — <strong>▼ {rf.pctUnder.toFixed(1)}% under</strong> the held {fmt(rf.heldValue)} value. Asks are not sales; Rocket files it as an unconfirmed premium, not a verdict. See Risk for the full list.</p></div> : null; })()}
-            {(() => { const dec = decisionFor(selected, { verifiedSales: verifiedSales.length, changePct: cardChange30(selected.cert), sharePct: selected.effectiveUsd != null && base > 0 ? (selected.effectiveUsd / base) * 100 : null }); return (
+            {(() => { const dec = decisionFor(selected, { verifiedSales: verifiedSales.length, changePct: cardSaleChange(selected.cert), sharePct: selected.effectiveUsd != null && base > 0 ? (selected.effectiveUsd / base) * 100 : null }); return (
               <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Decision for ${selected.name}: ${selected.advisorCall} — pros and cons`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="kicker" style={{ color: "var(--faint)" }}>Decision</p>
@@ -3580,7 +3569,7 @@ export function App() {
                       <p className="rounded-xl px-3 py-2 leading-relaxed" style={{ background: pop.alert ? "rgba(224,90,58,0.10)" : "var(--surface-alt)", border: pop.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
                         <strong>Pop dilution:</strong>
                         <span className="num block mt-1">pop {pop.popTotal.toLocaleString()}{pop.popGrade != null ? ` (grade pop ${pop.popGrade.toLocaleString()})` : ""}</span>
-                        <span className="block" style={{ color: "var(--dim)" }}>{pop.velocityPct == null ? "Velocity: baseline only — first refresh comparison pending" : `Velocity: ${pop.velocityPct > 0 ? "+" : ""}${pop.velocityPct}%`}{pop.alert ? " · ⚠ ALERT — scarcity eroding" : ""} · recorded {pop.recordedAt}</span>
+                        <span className="block" style={{ color: "var(--dim)" }}>{pop.velocityPct == null ? "Velocity: baseline only" : `Velocity: ${pop.velocityPct > 0 ? "+" : ""}${pop.velocityPct}%`}{pop.alert ? " · ⚠ ALERT — scarcity eroding" : ""} · recorded {pop.recordedAt}</span>
                       </p>
                     )}
                   </div>
@@ -3602,7 +3591,7 @@ export function App() {
                    the two-column zone files underneath at full page
                    width, each block its own panel directly on the
                    backdrop — Forecast first, then the chart,
-                   provenance, the Giratina panels, sales history, the
+                   provenance, sales history, the
                    value editor and the rest, in the order the
                    blocks have always run. ——— */}
             {/* ——— FORECAST (fc-v1) — per-card value ranges at
@@ -3718,7 +3707,7 @@ export function App() {
                 provenance line — an orphan leftover of the removed
                 Lineage feature; the sale itself remains in
                 Recent sales + sales_evidence. Other cards' stored
-                notes still render below as before; Giratina's stored
+                notes still render below as before; any stored
                 notes (the stale Oct 8 market-watch narrative with a
                 raw listing URL) do not render. Stored data untouched. */}
             {/* HISTORY / ORIGIN NOTE BLOCK REMOVED SITE-WIDE (owner,
@@ -3793,6 +3782,7 @@ export function App() {
         <div className="slab px-5 py-5 sm:px-6" style={vis(inGroup("home"))}>
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-0 lg:items-start">
             <div className="min-w-0 lg:pr-8">
+              <div className="mb-4 md:hidden"><DemoChip changes={demoChanges} onReset={resetDemo} /></div>
               <p className="kicker" style={{ color: "var(--accent-ink)" }}>Comp-based official values{latestChecked ? ` · Latest check ${latestChecked}` : ""}</p>
               <h1 className="num font-display text-[52px] leading-none font-bold mt-3 sm:text-7xl" style={{ letterSpacing: "-0.02em" }}>{fmt(base)}</h1>
               {/* Gain/loss lives HERE now (Oct 9 redesign — moved out of
@@ -3814,7 +3804,7 @@ export function App() {
                   is now a ONE-LINE summary; the full explanation lives
                   behind the "How values work" disclosure (the codebase's
                   <details> pattern, collapsed by default). */}
-              <p className="mt-3 text-sm max-w-xl leading-relaxed" style={{ color: "var(--dim)" }}>Official value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> — comp-based, revalued on every refresh; every card floats to verified comps.</p>
+              <p className="mt-3 text-sm max-w-xl leading-relaxed" style={{ color: "var(--dim)" }}>Official value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> — sample prices, fixed for the demo.</p>
               {/* ——— TOTAL COLLECTION VALUE (Oct 20, 2026) ———
                      graded official + raw estimated, composed in the
                      open: the graded figure above stays the graded
@@ -3828,29 +3818,6 @@ export function App() {
                   <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span style={{ color: "var(--dim)" }}>Graded — comp-based official</span><strong className="num">{fmt(base)}</strong></p>
                   <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span style={{ color: "var(--dim)" }}>Raw — est. raw NM ({data.rawTotals.totalCards} cards)</span><strong className="num">{fmt(data.totals.rawEstTotal)}</strong></p>
                 </div>
-                {/* ——— RE-PRICING STATUS (Oct 21, 2026 — owner: "Are
-                       you done re pricing both slabs and raw?") ———
-                       Completion counts computed server-side from each
-                       row's own check / valuation date, so this block
-                       answers the question from the data: graded keys
-                       on the latest check date, raw keys on rows whose
-                       valued date has moved off the Oct 15, 2026
-                       baseline. "In progress" is stated plainly until
-                       every row's date has moved — never implied done
-                       by a single max date. */}
-                {(() => {
-                  const rp = data.repricing;
-                  const gradedDone = rp.gradedTotal > 0 && rp.gradedCheckedLatest >= rp.gradedTotal;
-                  const rawDone = rp.rawTotalRows > 0 && rp.rawBaselineRows === 0;
-                  const dateLabel = (iso: string) => `${fmtFcDate(iso)}, ${iso.slice(0, 4)}`;
-                  return (
-                    <div className="mt-3 grid gap-1 text-xs leading-relaxed" role="group" aria-label={`Re-pricing status — graded: ${rp.gradedCheckedLatest} of ${rp.gradedTotal} slabs carry the latest check${rp.gradedLatestCheck ? ` (${dateLabel(rp.gradedLatestCheck)})` : ""}, ${gradedDone ? "complete" : "in progress"}. Raw: ${rp.rawRepricedRows} of ${rp.rawTotalRows} rows re-priced since the Oct 15, 2026 baseline, ${rp.rawBaselineRows} still on baseline values, ${rawDone ? "complete" : "in progress"}.`} style={{ borderTop: "1px solid var(--hairline)", paddingTop: 10 }}>
-                      <p style={{ color: "var(--dim)" }}>Graded re-pricing: <strong className="num" style={{ color: "var(--text)" }}>{rp.gradedCheckedLatest} of {rp.gradedTotal}</strong> slabs carry the latest check{rp.gradedLatestCheck ? <> (<span className="num">{dateLabel(rp.gradedLatestCheck)}</span>)</> : null}{rp.gradedNeverChecked > 0 ? <> · <span className="num">{rp.gradedNeverChecked}</span> never checked</> : null} — <strong style={{ color: gradedDone ? "var(--hold)" : "var(--accent-ink)" }}>{gradedDone ? "complete" : "in progress"}</strong></p>
-                      <p style={{ color: "var(--dim)" }}>Raw re-pricing: <strong className="num" style={{ color: "var(--text)" }}>{rp.rawRepricedRows} of {rp.rawTotalRows}</strong> rows re-priced since the Oct 15, 2026 baseline{rp.rawBaselineRows > 0 ? <> · <span className="num">{rp.rawBaselineRows}</span> still on Oct 15 values</> : null} — <strong style={{ color: rawDone ? "var(--hold)" : "var(--accent-ink)" }}>{rawDone ? "complete" : "in progress"}</strong></p>
-                    </div>
-                  );
-                })()}
-                <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "var(--faint)" }}>Both halves re-price on the daily refresh — graded from verified comps, raw from PriceCharting / TCGplayer only. The graded official never includes raw estimates.</p>
               </div>
               {/* Links row (owner, Oct 13): "How values work" and
                   "↻ Re-check prices" sit side by side as quiet text
@@ -3862,9 +3829,9 @@ export function App() {
               <div className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-1 max-w-xl">
                 <details className="max-w-xl">
                   <summary aria-label="How values work — expand for the full explanation of official values" className="touch-target cursor-pointer inline-flex items-center text-sm font-bold underline underline-offset-2" style={{ color: "var(--accent-ink)", minHeight: 36 }}>How values work</summary>
-                  <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>Official portfolio value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> (45 total). The official number is <strong style={{ color: "var(--text)" }}>comp-based and live</strong>: each card’s official value is its latest checked price from verified comps, revalued on every refresh — cards with no comp check yet sit at their vault estimate, labelled unverified. No card is locked: the owner-kept locks were removed Oct 14, 2026 at your instruction, so every card — Giratina and Mewtwo Expedition included — floats to verified comps, regardless of where the automated value lands.</p>
+                  <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>Official portfolio value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> of {data.totals.activeCount}. Each value is the latest checked sample price; a card with no check sits at its vault estimate, labelled unverified. Live, values follow verified sold comps.</p>
                 </details>
-                <button onClick={() => refresh.mutate()} disabled={refresh.isPending} aria-label="Re-check prices — values and timestamps update in place" className="touch-target shrink-0 inline-flex items-center px-1 py-1 text-sm font-bold underline underline-offset-2 disabled:opacity-50" style={{ color: "var(--accent-ink)", minHeight: 36 }}>{refresh.isPending ? "Checking…" : "↻ Re-check prices"}</button>
+                <button onClick={() => refresh.mutate()} disabled={refresh.isPending} aria-live="polite" className="touch-target shrink-0 inline-flex items-center px-1 py-1 text-sm font-bold underline underline-offset-2 disabled:opacity-50" style={{ color: "var(--accent-ink)", minHeight: 36, minWidth: 168 }}>{refresh.isPending ? "Checking…" : refresh.isError ? "Couldn’t connect" : refresh.isSuccess ? "Demo: prices are fixed" : "↻ Re-check prices"}</button>
               </div>
               {/* Cost summary line (Remedies pass 1 — audit remedy
                   P0-3): renders ONLY when at least one card carries a
@@ -3924,7 +3891,7 @@ export function App() {
           {[
             { k: "Cards", v: `${data.totals.activeCount} active`, s: `${data.totals.psaCount} PSA · ${data.totals.cgcCount} CGC`, aria: `Cards: ${data.totals.activeCount} active — go to Vault, Collection`, go: () => goNav("vault", "collection") },
             { k: "Top holding", v: fmt(data.totals.topHoldingValue), s: data.totals.topHoldingName, aria: `Top holding: ${data.totals.topHoldingName} — view card`, go: () => { const th = top5[0]; if (th) openCardDetail(th.cert); else goNav("vault", "collection"); } },
-            { k: "Concentration", v: pct(data.totals.topHoldingPct), s: "in Giratina alone — see advisor note", aria: `Concentration: ${pct(data.totals.topHoldingPct)} in Giratina alone — go to Insights, Risk`, go: () => goNav("insights", "risk") },
+            { k: "Concentration", v: pct(data.totals.topHoldingPct), s: `in ${data.totals.topHoldingName.split(" — ")[0]}`, aria: `Concentration: ${pct(data.totals.topHoldingPct)} in ${data.totals.topHoldingName} — go to Insights, Risk`, go: () => goNav("insights", "risk") },
             { k: "Top 5 share", v: pct(top5Pct), s: "of priced value", aria: `Top 5 share: ${pct(top5Pct)} of priced value — go to Vault, Collection sorted by value`, go: () => { setSortKey("value"); goNav("vault", "collection"); } },
           ].map(x => (
             <button key={x.k} onClick={x.go} aria-label={x.aria} className="touch-target">
@@ -3988,9 +3955,8 @@ export function App() {
               <p className="kicker" style={{ color: "var(--accent-ink)" }}>🐾 Scouts &amp; sweeps</p>
               <p className="text-sm mt-1 max-w-2xl" style={{ color: "var(--dim)" }}>The scouts roam the town ground at the foot of the page — on the grass, never over the data. Every kept finding lives in the <strong style={{ color: "var(--text)" }}>Findings Ledger</strong> (Deals › Ledger); pinned deals sit in its Live segment.</p>
             </div>
-            <button onClick={() => sweepMut.mutate()} disabled={sweepMut.isPending} aria-label="Run a scout sweep now" className="rounded-full px-4 py-2 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36" }}>{sweepMut.isPending ? "Sweeping…" : "🐾 Sweep now — hunt newly listed"}</button>
+            <button onClick={() => sweepMut.mutate()} disabled={sweepMut.isPending} aria-live="polite" className="touch-target rounded-full px-4 py-2 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36", minWidth: 208 }}>{sweepMut.isPending ? "Sweeping…" : sweepMut.isError ? "Couldn’t connect" : sweepMut.isSuccess ? "Demo: live hunts are off" : "🐾 Sweep now"}</button>
           </div>
-          {sweepMut.data && <p className="mt-2 text-xs max-w-3xl" style={{ color: "var(--dim)" }}>{sweepMut.data.summary}</p>}
 
           {/* Sweep log — collapsible (same pattern as Change log): collapsed
               by default, header shows the latest sweep's headline, state
@@ -4000,8 +3966,8 @@ export function App() {
               <span className="font-display font-bold shrink-0">🧹 Sweep log</span>
               <span className="flex-1 min-w-0 truncate text-xs" style={{ color: "var(--dim)" }}>
                 {data.sweeps[0]
-                  ? `Latest ${new Date(data.sweeps[0].sweptAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} — ${data.sweeps.filter(s => s.sweptAt === data.sweeps[0]!.sweptAt).reduce((s, x) => s + x.candidatesSeen, 0)} candidates · ${data.sweeps.filter(s => s.sweptAt === data.sweeps[0]!.sweptAt).reduce((s, x) => s + x.findsCount, 0)} finds · every ~2 hours (12/day) · Next sweep ${nextSweepLabel}`
-                  : "No sweeps logged yet — every ~2 hours (12/day)"}
+                  ? `Latest ${new Date(data.sweeps[0].sweptAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} — ${data.sweeps.filter(s => s.sweptAt === data.sweeps[0]!.sweptAt).reduce((s, x) => s + x.candidatesSeen, 0)} candidates · ${data.sweeps.filter(s => s.sweptAt === data.sweeps[0]!.sweptAt).reduce((s, x) => s + x.findsCount, 0)} finds`
+                  : "No sweeps in the demo"}
               </span>
               <span aria-hidden className="shrink-0 text-xs font-bold rounded-full px-2.5 py-1 border" style={{ borderColor: "var(--border)", color: "var(--accent-ink)" }}>{sweepLogOpen ? "▾ Hide" : "▸ Show"}</span>
             </button>
@@ -4023,7 +3989,7 @@ export function App() {
                 </table>
               </div>
             ) : (
-              <p className="mt-1 mb-2 text-sm" style={{ color: "var(--dim)" }}>No sweeps logged yet under the new cadence — hit <strong style={{ color: "var(--text)" }}>Sweep now</strong> above, and the 2-hourly schedule keeps it going from there.</p>
+              <p className="mt-1 mb-2 text-sm" style={{ color: "var(--dim)" }}>No sweeps logged. Live hunts are off in the demo.</p>
             ))}
           </div>
 
@@ -4039,7 +4005,7 @@ export function App() {
           {(data.suggestions ?? []).length > 0 && (
             <div className="mt-6 rounded-2xl px-4 py-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }} aria-label="Suggested hunts">
               <p className="font-display font-bold">🎯 Suggested hunts</p>
-              <p className="text-xs mt-1" style={{ color: "var(--dim)" }}>From the verified tape on file — recomputed on every daily refresh. Apply pre-fills a scout&apos;s setup; you still press Save.</p>
+              <p className="text-xs mt-1" style={{ color: "var(--dim)" }}>From the verified tape on file — from sample sales. Apply pre-fills a scout&apos;s setup; you still press Save.</p>
               {(["trending", "sleeper"] as const).map(kind => {
                 const list = (data.suggestions ?? []).filter(sg => sg.kind === kind);
                 if (list.length === 0) return null;
@@ -4175,7 +4141,7 @@ export function App() {
           )}
           {(() => {
             const q = showQ.trim().toLowerCase();
-            if (!q) return <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>Try a cert you own (DEMO-1002), or a name like “Giratina”.</p>;
+            if (!q) return <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>Try a cert you own (DEMO-1002), or a name like “Lugia”.</p>;
             const certHit = (data.cards ?? []).find(c => c.cert.toLowerCase() === q);
             const nameHits = (data.cards ?? []).filter(c => (c.name + " " + c.setName + " " + c.grader + " " + c.grade).toLowerCase().includes(q));
             const watchHits = (data.watchlist ?? []).filter(w => w.name.toLowerCase().includes(q));
@@ -4212,7 +4178,7 @@ export function App() {
                       <p className="text-xs" style={{ color: "var(--dim)" }}>Current value — {sourceLabel}</p>
                       <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
                         <p className="rounded-xl px-3 py-2" style={{ background: "var(--surface-2)" }}><strong>Last verified sales:</strong><br />{vsales.length ? vsales.slice(0, 3).map(s => `${fmt(s.price)} · ${s.saleDate} · ${s.source}`).join("  |  ") : "None on file — no sale invented."}</p>
-                        <p className="rounded-xl px-3 py-2" style={{ background: "var(--surface-2)" }}><strong>Pop:</strong><br />{pop ? `${pop.popTotal.toLocaleString()} total${pop.popGrade != null ? ` · ${pop.popGrade.toLocaleString()} at grade` : ""} · trend: baseline Oct 8, 2026${pop.alert ? " · ⚠ +>10% in 30d" : " · velocity accrues per refresh"}` : (chosen.popInfo ?? "No pop on file")}</p>
+                        <p className="rounded-xl px-3 py-2" style={{ background: "var(--surface-2)" }}><strong>Pop:</strong><br />{pop ? `${pop.popTotal.toLocaleString()} ${pop.popGrade === pop.popTotal ? "at grade" : "total"}${pop.popGrade != null && pop.popGrade !== pop.popTotal ? ` · ${pop.popGrade.toLocaleString()} at grade` : ""} · trend: baseline Oct 8, 2026${pop.alert ? " · ⚠ +>10% in 30d" : " · velocity accrues per refresh"}` : (chosen.popInfo ?? "No pop on file")}</p>
                         <p className="rounded-xl px-3 py-2" style={{ background: "var(--surface-2)" }}><strong>Pump Detector:</strong><br />{pump ? `${pump.level} (score ${pump.score}) — ${pump.factors[0] ?? ""}` : "Not scored"}</p>
                         <p className="rounded-xl px-3 py-2" style={{ background: "var(--surface-2)" }}><strong>Max-pay line:</strong><br />{maxBuyM ? "See watchlist max-buy for this card (TCGplayer-tracked, Oct 8, 2026)." : vsales.length ? `Anchor to last verified sale ${fmt(vsales[0]?.price)} (verified sold comp) — guidance, not a watchlist max-buy.` : `Anchor to current value ${fmt(chosen.effectiveUsd)} (${sourceLabel}) — guidance only; no verified sale on file.`}</p>
                       </div>
@@ -4242,9 +4208,9 @@ export function App() {
         <section id="v2-trenches" aria-label="Trenches Mode — just-listed firehose" className="quiet-panel mt-8 p-4 sm:p-6 scroll-mt-24">
           <p className="kicker" style={{ color: "var(--accent-ink)" }}>⚡ Trenches Mode</p>
           <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">Just-listed firehose</h2>
-          <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Newest first from the 2-hour sweeps, matching your watchlist theses. One-tap <strong style={{ color: "var(--text)" }}>Keep / Pass / Closed · Ended / Open</strong> — Pass hides the card for good, and Closed / Ended files the listing as ended so it never comes back. Desktop keyboard: <strong style={{ color: "var(--text)" }}>K</strong> keep · <strong style={{ color: "var(--text)" }}>P</strong> pass · <strong style={{ color: "var(--text)" }}>E</strong> closed / ended · <strong style={{ color: "var(--text)" }}>O</strong> open (acts on the highlighted card while Trenches is on screen).</p>
+          <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Newest first, matching your watchlist theses. One-tap <strong style={{ color: "var(--text)" }}>Keep / Pass / Closed · Ended / Open</strong> — Pass hides the card for good, and Closed / Ended files the listing as ended so it never comes back. Desktop keyboard: <strong style={{ color: "var(--text)" }}>K</strong> keep · <strong style={{ color: "var(--text)" }}>P</strong> pass · <strong style={{ color: "var(--text)" }}>E</strong> closed / ended · <strong style={{ color: "var(--text)" }}>O</strong> open (acts on the highlighted card while Trenches is on screen).</p>
           {trenchItems.length === 0 ? (
-            <p className="mt-3 text-sm rounded-xl px-4 py-3" style={{ background: "var(--surface-2)", color: "var(--dim)" }}>No just-listed items in the firehose right now — the sweeps report what they actually checked; the next sweep lands within ~2 hours.</p>
+            <p className="mt-3 text-sm rounded-xl px-4 py-3" style={{ background: "var(--surface-2)", color: "var(--dim)" }}>Nothing just listed. Live hunts are off in the demo.</p>
           ) : (
             <div className="mt-4 grid gap-2.5">
               {trenchItems.slice(0, 15).map((t, i) => (
@@ -4298,11 +4264,11 @@ export function App() {
                 <p className="font-display font-bold flex-1">Heatmap — size = value, colour = change</p>
                 {(["portfolio", "watchlist"] as const).map(m => <button key={m} onClick={() => setHeatmapMode(m)} aria-pressed={heatmapMode === m} aria-label={`Heatmap: ${m}`} className="touch-target rounded-full px-3 py-1.5 text-xs font-bold border capitalize" style={heatmapMode === m ? { background: "var(--sel-bg)", color: "var(--sel-ink)", borderColor: "var(--sel-edge)" } : { borderColor: "var(--border)", color: "var(--dim)" }}>{m}</button>)}
               </div>
-              <p className="text-xs mt-1" style={{ color: "var(--dim)" }}>{heatmapMode === "portfolio" ? "Grey = no change data on file (honest, not zero). Tap a tile to open the card." : "Colour = change since the first recorded price point (Oct 8, 2026 seed). Grey = awaiting second check. Tap a tile to view the watch item."}</p>
+              <p className="text-xs mt-1" style={{ color: "var(--dim)" }}>{heatmapMode === "portfolio" ? "Colour = first to latest verified sale. Grey = no trend." : "Colour = change since the first recorded price point (Oct 8, 2026 seed). Grey = awaiting second check. Tap a tile to view the watch item."}</p>
               {heatmapMode === "portfolio" ? (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {[...active].filter(c => c.effectiveUsd != null).sort((a, b) => (b.effectiveUsd ?? 0) - (a.effectiveUsd ?? 0)).map(c => {
-                    const ch = cardChange30(c.cert);
+                    const ch = cardSaleChange(c.cert);
                     const bg = ch == null ? "rgba(140,140,140,0.35)" : ch >= 0 ? `rgba(63,182,143,${Math.min(0.75, 0.25 + Math.abs(ch) / 60)})` : `rgba(224,90,58,${Math.min(0.75, 0.25 + Math.abs(ch) / 60)})`;
                     return (
                       <button key={c.cert} onClick={() => openCardDetail(c.cert)} aria-label={`Open ${c.name} from heatmap — value ${fmt(c.effectiveUsd)}`} className="touch-target rounded-xl px-3 py-2 text-left" style={{ background: bg, flexGrow: Math.max(2.5, Math.sqrt(c.effectiveUsd ?? 0)), flexBasis: 0, minWidth: 104, border: "1px solid rgba(0,0,0,0.35)" }}>
@@ -4337,23 +4303,22 @@ export function App() {
             <div className="grid gap-2 content-start">
               {(v2?.pump ?? []).slice(0, 8).map(p => (
                 <article key={p.cert} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: p.level === "High" ? "1.5px solid var(--sell)" : "1px solid var(--hairline)" }}>
-                  <p className="flex flex-wrap items-baseline gap-2 text-sm"><strong className="flex-1 min-w-[170px]">{p.name}</strong><span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: p.level === "High" ? "var(--sell)" : p.level === "Watch" ? "var(--trim)" : "rgba(63,182,143,0.25)", color: p.level === "High" || p.level === "Watch" ? "var(--ink-on-fill)" : "var(--text)" }}>{p.level.toUpperCase()} · {p.score}</span><DeltaChip value={cardChange30(p.cert)} /></p>
+                  <p className="flex flex-wrap items-baseline gap-2 text-sm"><strong className="flex-1 min-w-[170px]">{p.name}</strong><span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: p.level === "High" ? "var(--sell)" : p.level === "Watch" ? "var(--trim)" : "rgba(63,182,143,0.25)", color: p.level === "High" || p.level === "Watch" ? "var(--ink-on-fill)" : "var(--text)" }}>{p.level.toUpperCase()} · {p.score}</span><DeltaChip value={cardSaleChange(p.cert)} /></p>
                   <ul className="mt-1.5 grid gap-0.5 text-sm" style={{ color: "var(--dim)" }}>{p.factors.map(f => <li key={f}>• {f}</li>)}</ul>
                 </article>
               ))}
             </div>
             <div className="rounded-2xl p-4 content-start" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
               <p className="font-display font-bold">Pop dilution — scarcity erosion watch</p>
-              <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>PSA pop tracked across refreshes. Alert state when a holding's pop grows &gt;10% in 30 days. Baseline seeded Oct 8, 2026 — velocity accrues from real refreshes, never backfilled.</p>
+              <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>PSA pop tracked across refreshes. Sample figures. Alerts at &gt;10% growth in 30 days.</p>
               <div className="mt-3 grid gap-2">
                 {(v2?.pops ?? []).map(p => (
                   <p key={p.cert} className="rounded-xl px-3 py-2.5 text-sm" style={{ background: p.alert ? "rgba(224,90,58,0.10)" : "var(--surface-alt)", border: p.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
-                    <strong>{p.cardName}</strong><br /><span className="num">pop {p.popTotal.toLocaleString()}{p.popGrade != null ? ` (grade pop ${p.popGrade.toLocaleString()})` : ""}</span><br />
-                    <span style={{ color: "var(--dim)" }}>{p.velocityPct == null ? "Velocity: baseline only — first refresh comparison pending" : `Velocity: ${p.velocityPct > 0 ? "+" : ""}${p.velocityPct}%`} {p.alert ? "· ⚠ ALERT — scarcity eroding" : ""} · recorded {p.recordedAt}</span>
+                    <strong>{p.cardName}</strong><br /><span className="num">{p.popGrade === p.popTotal ? "grade pop" : "pop"} {p.popTotal.toLocaleString()}{p.popGrade != null && p.popGrade !== p.popTotal ? ` (grade pop ${p.popGrade.toLocaleString()})` : ""}</span><br />
+                    <span style={{ color: "var(--dim)" }}>{p.velocityPct == null ? "Velocity: baseline only" : `Velocity: ${p.velocityPct > 0 ? "+" : ""}${p.velocityPct}%`} {p.alert ? "· ⚠ ALERT — scarcity eroding" : ""} · recorded {p.recordedAt}</span>
                   </p>
                 ))}
               </div>
-              <p className="text-[11px] mt-2" style={{ color: "var(--faint)" }}>Seeded pops: Giratina LV.X total 156 · Mega Gengar PSA 10 pop 9,549 · Magikarp PSA 9 pop ~12,986.</p>
             </div>
           </div>
           {/* ——— Round 4: Team Rocket holding stress tests ——— */}
@@ -4464,7 +4429,7 @@ export function App() {
               </div>
             );
           })()}
-          <p className="text-[11px] mt-3" style={{ color: "var(--faint)" }}>Stock rotates on the 2-hour sweep cadence (same rotation bucket as the sweeps). NPC offers train your eye — they are never buyable here, and there is no buying automation.</p>
+          <p className="text-[11px] mt-3" style={{ color: "var(--faint)" }}>Stock rotates every 2 hours. NPC offers train your eye — they are never buyable here, and there is no buying automation.</p>
         </section>
 
         {/* ——— SEASONAL TOWN EVENTS ——— */}
@@ -4702,7 +4667,7 @@ export function App() {
                         {t.thinComps && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider" style={{ border: "1px dashed var(--trim)", color: "var(--trim)" }}>Thin comps</span>}
                         {t.subjectType === "owned" && <button onClick={() => openCardDetail(t.subjectKey.replace(/^owned-/, ""))} aria-label={`Open card detail page for ${t.name}`} className="text-[11px] font-bold px-2.5 py-1 rounded-full border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>Open card detail →</button>}
                       </div>
-                      <p className="text-xs mt-1" style={{ color: "var(--faint)" }}>{tScout ? `Scout: ${tScout.emoji} ${tScout.name} · ` : ""}Last swept {t.lastSweptAt ? new Date(t.lastSweptAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "— (awaiting first 2-hourly sweep)"}</p>
+                      <p className="text-xs mt-1" style={{ color: "var(--faint)" }}>{tScout ? `Scout: ${tScout.emoji} ${tScout.name} · ` : ""}Last swept {t.lastSweptAt ? new Date(t.lastSweptAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--faint)" }}>Market value{t.thinComps ? " · thin comps" : ""}</p>
@@ -4725,7 +4690,7 @@ export function App() {
                       ))}
                     </div>
                   ) : (
-                    <p className="mt-2.5 text-xs rounded-lg px-3 py-2" style={{ background: "rgba(0,0,0,0.2)", color: "var(--faint)" }}>No live listings captured for this exact card/grade yet — the 2-hourly sweeps (newly listed first) populate this row; nothing is shown rather than a listing we cannot link.</p>
+                    <p className="mt-2.5 text-xs rounded-lg px-3 py-2" style={{ background: "rgba(0,0,0,0.2)", color: "var(--faint)" }}>No live listings. Hunts are off in the demo.</p>
                   )}
                 </article>
               );
@@ -4735,9 +4700,8 @@ export function App() {
         </section>
 
         {/* ——— GROWTH (Insights › Growth) — allocation + category
-               momentum only. The isolated per-card chart panels (Ditto
-               sales, Porygon-Z LV.X comps, Mega Gengar raw, Magikarp
-               marker) were REMOVED from here (Oct 9): each now renders
+               momentum only. The isolated per-card chart panels
+               were REMOVED from here (Oct 9): each now renders
                inside its own card's detail page, with the same
                series and honesty captions. ——— */}
         <section className="mt-12" style={vis(inGroup("insights", "growth"))} aria-label="Growth — value by era and category momentum">
@@ -4745,7 +4709,7 @@ export function App() {
             {/* Era allocation */}
             <div className="quiet-panel p-5">
               <p className="font-display font-bold text-lg">Value by era</p>
-              <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>Computed live from the 45-card collection at official values · total {fmt(base)}</p>
+              <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>{data.totals.activeCount} cards at official values · total {fmt(base)}</p>
               <div className="mt-3" style={{ height: 250 }} role="img" aria-label={`Bar chart of portfolio value by era. ${eraData.map(e => `${e.name}: ${fmt(e.value)}, ${e.count} cards, ${e.share} percent`).join(". ")}. The same figures are listed in text beneath the chart.`}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={eraData} margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
@@ -4767,8 +4731,8 @@ export function App() {
             {/* Watchlist momentum */}
             <div className="quiet-panel p-5">
               <p className="font-display font-bold text-lg">Watchlist category momentum</p>
-              <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>30-day median move by category · tracker data, Sep 27, 2026</p>
-              <div className="mt-3" style={{ height: 250 }} role="img" aria-label={`Bar chart of 30-day median price moves by category from the September 27 2026 tracker: ${MOMENTUM_SERIES.map(m => `${m.name} up ${m.move} percent`).join(", ")}. Category medians, not any single card's return.`}>
+              <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>Sample data · 30-day median move</p>
+              <div className="mt-3" style={{ height: 250 }} role="img" aria-label={`Bar chart of sample 30-day median price moves by category: ${MOMENTUM_SERIES.map(m => `${m.name} up ${m.move} percent`).join(", ")}. Category medians, not any single card's return.`}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={MOMENTUM_SERIES} layout="vertical" margin={{ top: 4, right: 24, bottom: 0, left: 8 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" horizontal={false} />
@@ -4781,7 +4745,7 @@ export function App() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>Crystal and Gold Star led the Sep 27, 2026 tracker; LV.X — your Giratina's category — moved +13.5% median over the same 30 days. Category medians, not any single card's return.</p>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>Category medians, not one card's return.</p>
             </div>
           </div>
 
@@ -5036,6 +5000,7 @@ export function App() {
           <div className="hidden md:grid gap-3 md:grid-cols-3">
             {scenarios.map(s => (
               <div key={s.label} className="quiet-panel p-4">
+                <p className="text-xs" style={{ color: "var(--dim)" }}>Scenario</p>
                 <p className="font-display font-bold">{s.label}</p>
                 <p className="text-xs mt-0.5 leading-snug" style={{ color: "var(--dim)" }}>{s.desc}</p>
                 <div className="mt-3 space-y-2">
@@ -5053,6 +5018,7 @@ export function App() {
               descriptions live in a compact legend beneath — no
               information lost, no horizontal overflow at 390px. */}
           <div className="md:hidden quiet-panel p-4" role="group" aria-label="Scenario comparison — value by horizon for Conservative, Base and Bullish">
+            <p className="mb-2 text-xs" style={{ color: "var(--dim)" }}>Scenarios</p>
             <div className="grid" style={{ gridTemplateColumns: "44px repeat(3, minmax(0, 1fr))" }}>
               <span aria-hidden="true" />
               {scenarios.map(s => (
@@ -5097,7 +5063,7 @@ export function App() {
               option's text so it never disappears; option VALUES
               are unchanged, so behavior/defaults are identical. */}
           {collectionMode === "raw" ? (
-            <RawCollectionView cards={data.rawCards} totals={data.rawTotals} repricing={data.repricing} search={rawSearch} setSearch={setRawSearch} sort={rawSort} setSort={setRawSort} candidatesOnly={rawCandidatesOnly} setCandidatesOnly={setRawCandidatesOnly} binderFilter={rawBinderFilter} setBinderFilter={setRawBinderFilter} callFilter={rawCallFilter} setCallFilter={setRawCallFilter}
+            <RawCollectionView cards={data.rawCards} totals={data.rawTotals} search={rawSearch} setSearch={setRawSearch} sort={rawSort} setSort={setRawSort} candidatesOnly={rawCandidatesOnly} setCandidatesOnly={setRawCandidatesOnly} binderFilter={rawBinderFilter} setBinderFilter={setRawBinderFilter} callFilter={rawCallFilter} setCallFilter={setRawCallFilter}
               onOpen={(id) => openRawDetail(id)} />
           ) : (<>
           <div>
@@ -5145,7 +5111,7 @@ export function App() {
                     delta chip) makes every box left of the price a fixed
                     offset from the row's right edge — both grid edges now
                     run ruler-straight. */}
-                <span className="hidden md:flex items-center gap-2 shrink-0 w-[144px] justify-end"><Sparkline values={(salesByCert.get(c.cert) ?? []).filter(s => s.verified).map(s => s.price)} width={52} height={16} /><DeltaChip value={cardChange30(c.cert)} /></span>
+                <span className="hidden md:flex items-center gap-2 shrink-0 w-[144px] justify-end"><Sparkline values={(salesByCert.get(c.cert) ?? []).filter(s => s.verified).map(s => s.price)} width={52} height={16} /><DeltaChip value={cardSaleChange(c.cert)} /></span>
                 <span className="num font-bold w-20 text-right">{fmt(c.effectiveUsd)}</span>
               </button>
             ))}
@@ -5225,7 +5191,7 @@ export function App() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-1 mb-2 text-sm" style={{ color: "var(--dim)" }}>No refresh or change entries on file yet — the daily refresh writes the first one.</p>
+                  <p className="mt-1 mb-2 text-sm" style={{ color: "var(--dim)" }}>No changes logged.</p>
                 )
               )}
             </div>
@@ -5262,8 +5228,8 @@ export function App() {
                the Home page's FOOTER line — the last content element
                on the page, resting at the foot just above the town
                vista. Home only; quiet tertiary footnote. ——— */}
-        <p className="mt-6 px-1 text-[11px] leading-relaxed" style={{ color: "var(--faint)", ...vis(inGroup("home")) }} role="note" aria-label="Update status — last daily price refresh and last scout sweep">
-          ↻ Last daily refresh {updateHealth.dailyLog ? <strong style={{ color: "var(--dim)" }}>{new Date(updateHealth.dailyLog.ranAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</strong> : "not logged yet"}{updateHealth.dailyFailed ? <strong style={{ color: "var(--sell)" }}> — research dispatch FAILED, values unchanged (see Change log)</strong> : ""} · latest logged update {updateHealth.lastLog ? <strong style={{ color: "var(--dim)" }}>{new Date(updateHealth.lastLog.ranAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</strong> : "—"} · last sweep {updateHealth.lastSweepAt ? <strong style={{ color: "var(--dim)" }}>{new Date(updateHealth.lastSweepAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</strong> : "—"}, next ~{nextSweepLabel}
+        <p className="mt-6 px-1 text-[11px] leading-relaxed" style={{ color: "var(--faint)", ...vis(inGroup("home")) }} role="note" aria-label="Demo status">
+          Demo · sample data · live prices, scout hunts and photo reads are off
         </p>
 
         {/* ——— BOTTOM REVEAL (Oct 13) — the open town vista at the

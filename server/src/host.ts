@@ -11,7 +11,9 @@
 
    What lives here:
 
-   - DATABASE (lazy, cached per process): if DATABASE_URL is set it is
+   - SANDBOX: on Vercel (or DEMO_SANDBOX=1) no database is opened; see
+     ./sandbox.ts.
+   - DATABASE otherwise (lazy, cached per process): if DATABASE_URL is set it is
      used verbatim (a remote Turso database is a `libsql://…` URL +
      DATABASE_AUTH_TOKEN; a `file:…` URL also works, which is how the
      local harness exercises this exact code path). If DATABASE_URL
@@ -59,6 +61,7 @@ import type { Ctx } from "@hatch/space-sdk";
 import * as schema from "./schema.js";
 import { Actions } from "./actions.js";
 import { MIGRATIONS } from "./migrations-data.js";
+import { MAX_REPLAY, SANDBOX_HEADER, openSandboxDb, sandboxEnabled } from "./sandbox.js";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -286,16 +289,58 @@ interface ActionDef {
   handler: (ctx: Ctx, args: never) => Promise<unknown>;
 }
 
-export async function handleActionsRequest(req: Request, db: Db): Promise<Response> {
-  let body: { action?: unknown; args?: unknown };
+/** Serve one request: on a throwaway sandbox (hosted demo) or the real database. */
+export async function handleActionsRequest(req: Request): Promise<Response> {
+  let body: { action?: unknown; args?: unknown; log?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return Response.json({ error: "request body must be JSON {action, args}" }, { status: 400 });
   }
+  if (!sandboxEnabled()) return dispatch(body, (await getDb()).db);
+
+  const { db, close } = await openSandboxDb();
+  try {
+    if (Array.isArray(body.log) && body.log.length > 0) {
+      // Seed first, so the visitor's changes find the rows they refer to.
+      await Actions.getPortfolio.handler(makeCtx(db), {} as never);
+      for (const entry of body.log.slice(0, MAX_REPLAY)) {
+        await replay(entry, db);
+      }
+    } else if (body.action !== "getPortfolio") {
+      await Actions.getPortfolio.handler(makeCtx(db), {} as never);
+    }
+    const response = await dispatch(body, db);
+    response.headers.set(SANDBOX_HEADER, "1");
+    return response;
+  } finally {
+    close();
+  }
+}
+
+function findAction(name: unknown): ActionDef | null {
+  if (typeof name !== "string" || !Object.hasOwn(Actions, name)) return null;
+  return (Actions as unknown as Record<string, ActionDef>)[name] ?? null;
+}
+
+/* An entry that no longer applies (an older build's log, say) is skipped:
+   one bad change must not lock the visitor out of the page. */
+async function replay(entry: unknown, db: Db): Promise<void> {
+  const { action, args } = (entry ?? {}) as { action?: unknown; args?: unknown };
+  const def = findAction(action);
+  const parsed = def?.request.safeParse(args ?? {});
+  if (!def || !parsed?.success) return;
+  try {
+    await def.handler(makeCtx(db), parsed.data as never);
+  } catch (e) {
+    console.error(`[sandbox] skipped ${String(action)}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+async function dispatch(body: { action?: unknown; args?: unknown }, db: Db): Promise<Response> {
   const name = typeof body.action === "string" ? body.action : "";
-  const def = (Actions as unknown as Record<string, ActionDef>)[name];
-  if (!def || typeof def.handler !== "function") {
+  const def = findAction(name);
+  if (!def) {
     return Response.json({ error: `unknown action: ${name || "(missing)"}` }, { status: 404 });
   }
   const parsed = def.request.safeParse(body.args ?? {});

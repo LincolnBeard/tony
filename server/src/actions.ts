@@ -1,5 +1,5 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import * as schema from "./schema.js";
 import { RAW_SEED } from "./rawSeed.js";
 import { RAW_ART } from "./rawArt.js";
@@ -27,15 +27,15 @@ const SEED: SeedCard[] = [
   { name:"Lugia-Holo", year:2000, setName:"Neo Genesis", number:"9", grader:"PSA", grade:"10", cert:"DEMO-1001", vaultUsd:4200, checkedUsd:4500, effectiveUsd:4500, advisorCall:"HOLD", advisorReason:"Demo advisor note: iconic Neo Genesis chase in the top grade — the anchor position of this sample portfolio. Recent demo comps support the checked level.", notes:"Demo data — sample card with an invented cert number.", era:"Vintage", popInfo:"PSA pop 1,850 total (demo figure)", lastChecked:"2026-09-28" },
   { name:"Charizard-Holo", year:1999, setName:"Base Set", number:"4", grader:"PSA", grade:"9", cert:"DEMO-1002", vaultUsd:2350, checkedUsd:2400, effectiveUsd:2400, advisorCall:"HOLD", advisorReason:"Demo advisor note: the most liquid vintage card in the hobby. Hold as a core position.", notes:"Demo data — sample card with an invented cert number.", era:"Vintage", popInfo:"PSA 9 pop ~1,900 (demo figure)", lastChecked:"2026-09-20" },
   { name:"Umbreon VMAX — Alternate Art", year:2021, setName:"Evolving Skies", number:"215", grader:"PSA", grade:"10", cert:"DEMO-1003", vaultUsd:3900, checkedUsd:4100, effectiveUsd:4100, advisorCall:"TRIM / WATCH", advisorReason:"Demo advisor note: the famous alt art carries a very high PSA 10 pop — demand is real, but supply caps the upside. Watch pop growth; trim into spikes.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:"PSA 10 pop 21,000+ (demo figure)", lastChecked:"2026-10-02" },
-  { name:"Pikachu — Red Cheeks", year:1999, setName:"Base Set", number:"58", grader:"PSA", grade:"10", cert:"DEMO-1004", vaultUsd:1850, checkedUsd:1900, effectiveUsd:1900, advisorCall:"HOLD", advisorReason:"Demo advisor note: red-cheeks variant in a 10 — steady blue-chip demand.", notes:"Demo data — sample card with an invented cert number.", era:"Vintage", popInfo:null, lastChecked:"2026-09-30" },
+  { name:"Pikachu — Yellow Cheeks", year:1999, setName:"Base Set", number:"58", grader:"PSA", grade:"10", cert:"DEMO-1004", vaultUsd:1850, checkedUsd:1900, effectiveUsd:1900, advisorCall:"HOLD", advisorReason:"Demo advisor note: Base Set Pikachu in a 10 — steady blue-chip demand.", notes:"Demo data — sample card with an invented cert number.", era:"Vintage", popInfo:null, lastChecked:"2026-09-30" },
   { name:"Charizard ex — Special Illustration Rare", year:2023, setName:"Pokemon 151", number:"199", grader:"PSA", grade:"10", cert:"DEMO-1005", vaultUsd:1450, checkedUsd:1500, effectiveUsd:1500, advisorCall:"HOLD", advisorReason:"Demo advisor note: the 151 chase card — hold while set demand stays deep.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-10-01" },
   { name:"Gengar VMAX — Alternate Art", year:2021, setName:"Fusion Strike", number:"271", grader:"PSA", grade:"10", cert:"DEMO-1006", vaultUsd:1150, checkedUsd:1200, effectiveUsd:1200, advisorCall:"HOLD", advisorReason:"Demo advisor note: beloved alt art with a loyal collector base. Hold.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-18" },
   { name:"Blastoise-Holo", year:1999, setName:"Base Set", number:"2", grader:"PSA", grade:"9", cert:"DEMO-1007", vaultUsd:1150, checkedUsd:1100, effectiveUsd:1100, advisorCall:"HOLD", advisorReason:"Demo advisor note: Base Set starter trio member — liquid vintage. Hold.", notes:"Demo data — sample card with an invented cert number.", era:"Vintage", popInfo:null, lastChecked:"2026-09-12" },
   { name:"Venusaur-Holo", year:1999, setName:"Base Set", number:"15", grader:"PSA", grade:"9", cert:"DEMO-1008", vaultUsd:950, checkedUsd:900, effectiveUsd:900, advisorCall:"HOLD", advisorReason:"Demo advisor note: completes the Base Set starter trio in this sample portfolio. Hold.", notes:"Demo data — sample card with an invented cert number.", era:"Vintage", popInfo:null, lastChecked:"2026-09-12" },
-  { name:"Rayquaza VMAX — Alternate Art", year:2021, setName:"Evolving Skies", number:"217", grader:"PSA", grade:"10", cert:"DEMO-1009", vaultUsd:1250, checkedUsd:1300, effectiveUsd:1300, advisorCall:"HOLD", advisorReason:"Demo advisor note: second Evolving Skies alt art in the sample set — hold and monitor pop.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-22" },
-  { name:"Mew ex — Special Illustration Rare", year:2023, setName:"Pokemon 151", number:"216", grader:"PSA", grade:"10", cert:"DEMO-1010", vaultUsd:620, checkedUsd:650, effectiveUsd:650, advisorCall:"HOLD", advisorReason:"Demo advisor note: 151 SIR with strong art demand. Hold.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-25" },
+  { name:"Rayquaza VMAX — Alternate Art", year:2021, setName:"Evolving Skies", number:"218", grader:"PSA", grade:"10", cert:"DEMO-1009", vaultUsd:1250, checkedUsd:1300, effectiveUsd:1300, advisorCall:"HOLD", advisorReason:"Demo advisor note: second Evolving Skies alt art in the sample set — hold and monitor pop.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-22" },
+  { name:"Mew ex — Special Illustration Rare", year:2024, setName:"Paldean Fates", number:"232", grader:"PSA", grade:"10", cert:"DEMO-1010", vaultUsd:620, checkedUsd:650, effectiveUsd:650, advisorCall:"HOLD", advisorReason:"Demo advisor note: Paldean Fates SIR with strong art demand. Hold.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-25" },
   { name:"Eevee ex — Special Illustration Rare", year:2025, setName:"Prismatic Evolutions", number:"167", grader:"PSA", grade:"10", cert:"DEMO-1011", vaultUsd:480, checkedUsd:520, effectiveUsd:520, advisorCall:"WATCH", advisorReason:"Demo advisor note: newer release — watch pop growth before sizing up.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-26" },
-  { name:"Snorlax — Alternate Art", year:2021, setName:"Chilling Reign", number:"224", grader:"PSA", grade:"9", cert:"DEMO-1012", vaultUsd:210, checkedUsd:230, effectiveUsd:230, advisorCall:"HOLD", advisorReason:"Demo advisor note: small position, enduring character demand. Hold.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-19" },
+  { name:"Snorlax — Gold Secret Rare", year:2021, setName:"Chilling Reign", number:"224", grader:"PSA", grade:"9", cert:"DEMO-1012", vaultUsd:210, checkedUsd:230, effectiveUsd:230, advisorCall:"HOLD", advisorReason:"Demo advisor note: small position, enduring character demand. Hold.", notes:"Demo data — sample card with an invented cert number.", era:"Modern", popInfo:null, lastChecked:"2026-09-19" },
 ];
 
 const SALES: { cert: string; date: string; price: number; source: string; desc: string }[] = [
@@ -121,18 +121,12 @@ const WATCH_VENDING: typeof WATCH = [
 ];
 
 /* ——— Card art (Glass Vault phase 1, Oct 13, 2026) ———
-   VERIFIED real card images, keyed by cert. Every URL was checked
-   HTTP 200 + image/png and its identity confirmed against the Pokémon
-   TCG API by set + collector number (three visually confirmed:
-   Gengar TG06, Mimikyu TG16, Mega Charizard X mep-23). The 7
-   unresolved cards (all Japanese prints — Eevee/Gengar Old Maid,
-   Pikachu Old Maid Super High Tension, Pikachu Dark Phantasma,
-   Jolteon Yu Nagaba promo, Mew ex Japanese 151, Lugia Japanese Neo)
-   are deliberately ABSENT: they keep image_url NULL — no substitute
-   printing's image and no generated art, ever (the owner's rule: actual
-   card art or nothing). Backfill is idempotent: only rows where
-   image_url IS NULL are written, so a later manual correction is
-   never overwritten. */
+   VERIFIED real card images, keyed by cert. Every path was checked
+   HTTP 200 + image/png and compared by eye with the printing named in
+   SEED. A card with no verified image keeps image_url NULL — no
+   substitute printing's image and no generated art, ever. Backfill is
+   idempotent and NULL-only, so a later correction is never
+   overwritten. */
 /* Demo-deploy art routing: CARD_ART / RAW_ART values are same-origin
    /card-art/* paths, NOT absolute CDN URLs. vercel.json rewrites
    /card-art/* to the Pokémon TCG image CDN, so browsers only ever
@@ -162,16 +156,15 @@ const CARD_ART: Record<string, string> = {
   "DEMO-1006": "/card-art/swsh8/271.png",
   "DEMO-1007": "/card-art/base1/2.png",
   "DEMO-1008": "/card-art/base1/15.png",
-  "DEMO-1009": "/card-art/swsh7/217.png",
+  "DEMO-1009": "/card-art/swsh7/218.png",
+  "DEMO-1010": "/card-art/sv4pt5/232.png",
   "DEMO-1011": "/card-art/sv8pt5/167.png",
   "DEMO-1012": "/card-art/swsh6/224.png",
   "DEMO-SOLD-0203": "/card-art/sv2/203.png",
   "DEMO-TRADED-0201": "/card-art/sv3pt5/201.png",
 };
 /* ——— Raw / ungraded binders (Oct 15, 2026) ———
-   Seeded ONCE from the owner's valuation CSVs (RAW_SEED in
-   rawSeed.ts: Binder 1 182 cards / $1,102.37 + Binder 2 232 cards /
-   $1,439.55 = 414 cards / $2,541.92 est. raw NM, valued 2026-10-15).
+   Seeded ONCE from RAW_SEED in rawSeed.ts (invented demo rows).
    Idempotent: only an empty raw_cards table is seeded, so lifecycle
    changes the owner makes (sent to grading / graduated / sold) are
    never overwritten or resurrected. Raw estimates NEVER enter graded
@@ -235,6 +228,47 @@ function splitPrinting(printing: string): { setName: string; number: string } {
     }
   }
   return { setName: clean, number: "" };
+}
+
+/* Printing corrections: earlier demo seeds named four printings that did
+   not match their art. A database seeded before the fix is healed here;
+   each row is touched only while it still holds the old seeded text. */
+const PRINTING_FIXES: { cert: string; was: { name: string; number: string }; art?: string }[] = [
+  { cert: "DEMO-1004", was: { name: "Pikachu — Red Cheeks", number: "58" } },
+  { cert: "DEMO-1009", was: { name: "Rayquaza VMAX — Alternate Art", number: "217" }, art: "/card-art/swsh7/217.png" },
+  { cert: "DEMO-1010", was: { name: "Mew ex — Special Illustration Rare", number: "216" } },
+  { cert: "DEMO-1012", was: { name: "Snorlax — Alternate Art", number: "224" } },
+];
+const RAW_PRINTING_FIXES: { key: string; was: { printing: string; rarity: string }; art?: string }[] = [
+  { key: "2:1", was: { printing: "Scarlet & Violet 151 216/165", rarity: "Special Illustration Rare" }, art: "/card-art/sv3pt5/216.png" },
+  { key: "2:5", was: { printing: "Chilling Reign 224/198", rarity: "Alternate Art Secret" } },
+];
+async function ensurePrintingFixes(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  try {
+    const cards = await db.select().from(schema.cards);
+    for (const f of PRINTING_FIXES) {
+      const row = cards.find(c => c.cert === f.cert);
+      const now = SEED.find(s => s.cert === f.cert);
+      if (!row || !now || row.name !== f.was.name || row.number !== f.was.number) continue;
+      await db.update(schema.cards).set({
+        name: now.name, year: now.year, setName: now.setName, number: now.number, advisorReason: now.advisorReason,
+        ...(row.imageUrl == null || row.imageUrl === f.art ? { imageUrl: CARD_ART[f.cert] ?? null } : {}),
+      }).where(eq(schema.cards.id, row.id));
+    }
+    const raw = await db.select().from(schema.rawCards);
+    for (const f of RAW_PRINTING_FIXES) {
+      const row = raw.find(r => `${r.binder}:${r.sortOrder}` === f.key);
+      const now = RAW_SEED.find(r => `${r.binder}:${r.sortOrder}` === f.key);
+      if (!row || !now || row.printing !== f.was.printing || row.rarity !== f.was.rarity) continue;
+      await db.update(schema.rawCards).set({
+        printing: now.printing, rarity: now.rarity,
+        ...(row.imageUrl == null || row.imageUrl === f.art ? { imageUrl: RAW_ART[f.key] ?? null } : {}),
+      }).where(eq(schema.rawCards.id, row.id));
+    }
+    // A pop figure earlier demo seeds carried without a source.
+    await db.delete(schema.popHistory).where(and(eq(schema.popHistory.cert, "DEMO-SOLD-0203"), eq(schema.popHistory.popTotal, 12986)));
+  } catch { /* tables just migrated — the next read retries */ }
 }
 
 async function ensureCardArt(ctx: Ctx) {
@@ -413,58 +447,35 @@ async function ensureWatchlistScouts(ctx: Ctx) {
 // seller-reported / unverified. Aggregator or single-source prints never
 // override verified sold comps or the owner's kept values.
 const SOURCES: { name: string; sourceType: string; coverage: string; caveat: string; trustLevel: string; sortOrder: number }[] = [
-  { name: "Fanatics Collect", sourceType: "Verified sold comp", coverage: "Major auction sold results — the headline LV.X PSA 10 sales (6 cards, $2.196M combined) came from Fanatics Collect. Primary sold-comp source for high-end vintage.", caveat: "Auction prints sit at the top end of a card's range — use as verified comps and context for the grade below, not as the expected price for every copy.", trustLevel: "Primary", sortOrder: 1 },
+  { name: "Fanatics Collect", sourceType: "Verified sold comp", coverage: "Major auction sold results. Primary sold-comp source for high-end vintage.", caveat: "Auction prints sit at the top end of a card's range — use as verified comps and context for the grade below, not as the expected price for every copy.", trustLevel: "Primary", sortOrder: 1 },
   { name: "eBay — Sold listings", sourceType: "Verified sold comp", coverage: "Completed, paid sold listings — the backbone of the checked values and per-card sales evidence on this dashboard.", caveat: "Only completed sold listings count. A single outlier print is not a market — require multiple confirmed paid sales, especially in Diamond & Pearl / LV.X.", trustLevel: "Primary", sortOrder: 2 },
   { name: "PriceCharting", sourceType: "Aggregator value", coverage: "Sold-history aggregator built from eBay sales — used for per-card price history and sold ranges.", caveat: "Aggregator: values are derived from sold data, not a sale itself. Label as aggregator value and cross-check against raw sold listings for headline numbers.", trustLevel: "Supporting", sortOrder: 3 },
   { name: "PSA — value estimates & pop data", sourceType: "Aggregator value", coverage: "PSA's own value estimates and population reports.", caveat: "Estimates and pop data — not individual sold records. Never presented as a sold comp.", trustLevel: "Supporting", sortOrder: 4 },
   { name: "CardTrack", sourceType: "Aggregator value", coverage: "Graded-card price references.", caveat: "Aggregator reference value, not a verified individual sale. Supporting evidence only.", trustLevel: "Supporting", sortOrder: 5 },
-  { name: "pokeprices.io", sourceType: "Aggregator value", coverage: "Aggregates PriceCharting + eBay into a single price view.", caveat: "USE WITH CAUTION: this is the source of a dubious $2,500 PSA 10 sale and of unlabeled Mewtwo 'sales' — both excluded by the owner. Never use pokeprices.io data unlabeled, and never as a sole comp source.", trustLevel: "Caution", sortOrder: 6 },
+  { name: "pokeprices.io", sourceType: "Aggregator value", coverage: "Aggregates PriceCharting + eBay into a single price view.", caveat: "USE WITH CAUTION: never use pokeprices.io data unlabeled, and never as a sole comp source.", trustLevel: "Caution", sortOrder: 6 },
   { name: "pokeinvesting.com", sourceType: "Aggregator value", coverage: "Good for PSA 10 values and population data.", caveat: "Lists NO individual sales — values and population only, never comps. Do not cite it as sales evidence.", trustLevel: "Caution", sortOrder: 7 },
-  { name: "Collektr", sourceType: "Active listing / ask", coverage: "Marketplace listings. Live listings only.", caveat: "Listings / ask data ONLY — no sold comps. An ask is what a seller wants, not what a card sold for. Always label as asking price, never sold price. SCRAPPED for eBay ended/sold data (Oct 14, 2026, owner order): Collectr must never be used or cited as a relay for eBay ended/sold listings in any capacity — eBay ended data comes only from eBay sold search read directly through the owner's signed-in session.", trustLevel: "Listings only", sortOrder: 8 },
+  { name: "Collektr", sourceType: "Active listing / ask", coverage: "Marketplace listings. Live listings only.", caveat: "Listings / ask data ONLY — no sold comps. An ask is what a seller wants, not what a card sold for. Always label as asking price, never sold price. Never a source for ended or sold eBay data.", trustLevel: "Listings only", sortOrder: 8 },
   { name: "CardCodex", sourceType: "Active listing / ask", coverage: "Marketplace listings.", caveat: "Listings / ask data ONLY — no sold comps. Always label as asking price, never sold price.", trustLevel: "Listings only", sortOrder: 9 },
   { name: "eBay listing pages (ebay.com & ebay.de)", sourceType: "Active listing / ask", coverage: "Live active listings the scouts sweep for under-market candidates, including German eBay sellers for Japanese / EU stock.", caveat: "Active listings are asks, not sold data. A cheap listing is a candidate to verify — check seller, cert and shipping before treating it as a deal.", trustLevel: "Listings only", sortOrder: 10 },
   { name: "PSA cert pages", sourceType: "Cert verification", coverage: "Certificate lookup — verifies a slab is genuine and matches its label (grader, grade, card).", caveat: "Cert verification only — not sold data and not a price source. Used to validate a card or a listing, never as a comp.", trustLevel: "Verification", sortOrder: 11 },
   { name: "Seller-reported private sales", sourceType: "Seller-reported / unverified", coverage: "Private deals reported by a seller with no public record.", caveat: "UNVERIFIED by definition. Shown as a flagged signal only — excluded from headline values, verified comps / averages, and every chart series until independently verified.", trustLevel: "Unverified", sortOrder: 12 },
   { name: "TCGplayer — WC deck values & marketplace", sourceType: "Aggregator value", coverage: "TCGplayer-tracked World Championship deck values — the source for the silver-border WC raw ranges and max-buys (checked Oct 8, 2026) — plus live raw-single listings swept by the Pikachu scout.", caveat: "Tracked / market values are aggregates of asks and sales, not a verified individual sold comp. Cross-check any WC target against eBay sold listings and require multiple confirmed paid sales before buying — the WC market is thin.", trustLevel: "Supporting", sortOrder: 13 },
   { name: "Yahoo Japan Auctions / Mercari JP", sourceType: "Verified sold comp", coverage: "Japanese marketplace sold results — the required comp source for the Japanese Vending Series (1998–99) hunt and for Japanese singles generally. Eevee scout's home ground.", caveat: "Japanese-source comps must be labelled as such, with the marketplace and date. A US ask never prices a vending card: condition (peel / curl / gloss wear) drives value, so only like-condition Japanese sales count as comps.", trustLevel: "Primary", sortOrder: 14 },
-  { name: "PicClick", sourceType: "Not served", coverage: "Former eBay-mirror listing pages on picclick.* domains. No longer served anywhere on this dashboard — every PicClick finding was removed on Oct 9, 2026 and sweeps/refreshes discard PicClick candidates at capture.", caveat: "not served — links broken (removed Oct 9, 2026). The owner reported every PicClick link broken; do not save, pin, or follow PicClick URLs — use the direct marketplace listing (eBay, TCGplayer, Mercari, Yahoo Japan, Fanatics Collect) instead.", trustLevel: "Not served", sortOrder: 15 },
 ];
 
 async function ensureSources(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.priceSources);
+  // PicClick is removed for good: older databases still hold its row.
+  await db.delete(schema.priceSources).where(eq(schema.priceSources.name, "PicClick"));
   const have = new Set(rows.map((r: any) => r.name));
   for (const s of SOURCES) {
     if (have.has(s.name)) {
-      // PicClick may already be on file from before the ban (possibly
-      // described as a served source) — force its registry entry to the
-      // not-served state so the registry never presents it as served.
-      if (s.name === "PicClick") {
-        const existing: any = (rows as any[]).find(r => r.name === "PicClick");
-        if (existing && (existing.trustLevel !== "Not served" || existing.sourceType !== "Not served")) {
-          await db.update(schema.priceSources).set({ sourceType: s.sourceType, coverage: s.coverage, caveat: s.caveat, trustLevel: s.trustLevel, sortOrder: s.sortOrder }).where(eq(schema.priceSources.id, existing.id));
-        }
-      }
-      // Collektr (Oct 14, 2026): the owner scrapped it as a source
-      // for eBay ended/sold data — force its registry entry to the
-      // re-scoped asks-only state (ended-listings role struck) so a
-      // registry row written before the scrap never presents it as
-      // an ended/sold source.
-      if (s.name === "Collektr") {
-        const existing: any = (rows as any[]).find(r => r.name === "Collektr");
-        if (existing && existing.caveat !== s.caveat) {
-          await db.update(schema.priceSources).set({ sourceType: s.sourceType, coverage: s.coverage, caveat: s.caveat, trustLevel: s.trustLevel, sortOrder: s.sortOrder }).where(eq(schema.priceSources.id, existing.id));
-        }
-      }
-      // Card Ladder (Oct 21, 2026): its caveat gained the PSA-feed
-      // corroboration rule — force the registry row to the current
-      // text so a row written before the rule never presents the old
-      // aggregator-only filing as the whole story.
-      if (s.name === "Card Ladder") {
-        const existing: any = (rows as any[]).find(r => r.name === "Card Ladder");
-        if (existing && existing.caveat !== s.caveat) {
-          await db.update(schema.priceSources).set({ sourceType: s.sourceType, coverage: s.coverage, caveat: s.caveat, trustLevel: s.trustLevel, sortOrder: s.sortOrder }).where(eq(schema.priceSources.id, existing.id));
-        }
+      // Registry text is owned by SOURCES: a row written by an older
+      // build is brought up to the current wording.
+      const existing = rows.find(r => r.name === s.name);
+      if (existing && (existing.coverage !== s.coverage || existing.caveat !== s.caveat)) {
+        await db.update(schema.priceSources).set({ sourceType: s.sourceType, coverage: s.coverage, caveat: s.caveat, trustLevel: s.trustLevel, sortOrder: s.sortOrder }).where(eq(schema.priceSources.id, existing.id));
       }
       continue;
     }
@@ -550,9 +561,8 @@ function passedCoreName(name: string): string {
       pinned — saveScoutFind / saveMarketListing
       refuse PicClick URLs outright. eBay, TCGplayer, Mercari, Yahoo
       Japan, Fanatics Collect and direct marketplace links remain.
-   3. REGISTRY: PicClick stays listed in the Sources registry only as
-      "not served — links broken (removed Oct 9, 2026)", never as a
-      served source. */
+   3. REGISTRY: PicClick is not in the Sources registry, and log lines
+      that name it are not returned. */
 function isPicClickUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   try {
@@ -756,7 +766,7 @@ async function ensureClosedAuctionAlerts(ctx: Ctx): Promise<void> {
 }
 
 /* ——— Stale-live listing retirement (ghost-lot fix, Oct 14, 2026) ———
-   The Fanatics Lot 17266 auction closed Oct 11, 2026, yet surfaces
+   A closed auction lot kept surfacing as live: other surfaces
    kept deriving a LIVE bid from it. Alerts had an ensure; listing
    rows did not: any market_listings / deal_feed row for that lot —
    or ANY row whose known ends_at is now in the past — that still
@@ -793,7 +803,7 @@ async function ensureStaleLiveListings(ctx: Ctx): Promise<void> {
       flipped.push(`deal_feed#${d.id} ${d.cardName}`);
     }
     if (flipped.length > 0) {
-      await db.insert(schema.refreshLogs).values({ summary: `Stale-live retirement (ghost-lot fix, Oct 14, 2026): ${flipped.length} row(s) still marked live with a past end time (or for the closed Fanatics Lot 17266) were flipped to gone/terminal so they no longer feed bid/ask, Terminal live counts or spread math: ${flipped.join("; ")}.`, cardsChecked: 0 });
+      await db.insert(schema.refreshLogs).values({ summary: `Stale-live retirement (ghost-lot fix, Oct 14, 2026): ${flipped.length} row(s) still marked live with a past end time were flipped to gone/terminal so they no longer feed bid/ask, Terminal live counts or spread math: ${flipped.join("; ")}.`, cardsChecked: 0 });
     }
   } catch { /* listing tables present on all current DBs; best-effort alongside reads */ }
 }
@@ -1032,28 +1042,6 @@ async function buildFilterCtx(ctx: Ctx): Promise<FilterCtx> {
   } catch { /* points table */ }
   return { popByCert, compsByCert, forecastByCert, watchTrendById };
 }
-function scoutConfigBriefLines(cfgMap: Map<string, ScoutConfig>): string {
-  return ["gengar", "pikachu", "eevee", "snorlax", "rocket"].map(id => {
-    const c = cfgMap.get(id) ?? defaultScoutConfig(id);
-    const bits: string[] = [];
-    if (!c.isActive) bits.push("INACTIVE — do not hunt its targets");
-    if (c.focusGroups.length) bits.push("focus groups: " + c.focusGroups.join(", "));
-    if (c.eras.length) bits.push("eras: " + c.eras.join(", "));
-    if (c.cardTypes.length) bits.push("card types: " + c.cardTypes.join(", "));
-    if (c.graders.length) bits.push("graders: " + c.graders.join(", "));
-    if (c.gradeBand && c.gradeBand !== "any") bits.push("grade band: " + c.gradeBand);
-    if (c.floorUsd != null) bits.push("price floor $" + c.floorUsd);
-    if (c.ceilingUsd != null) bits.push("ceiling $" + c.ceilingUsd);
-    if (c.tier1DiscountPct != null) bits.push("Tier 1 threshold " + c.tier1DiscountPct + "% under comp");
-    if (c.popCeiling != null) bits.push("pop ≤ " + c.popCeiling + " only");
-    if (c.momentumOnly) bits.push("rising-momentum targets only");
-    if (c.forecastUpsideOnly) bits.push("forecast-upside targets only");
-    if (c.liquidMinSales != null) bits.push("liquid only (≥" + c.liquidMinSales + " verified sales / 30d)");
-    if (c.dealShapes.length) bits.push("deal shapes: " + c.dealShapes.join(", "));
-    if (c.marketplaces) bits.push("marketplaces: " + c.marketplaces);
-    return bits.length ? "SCOUT SETUP — " + id + ": " + bits.join("; ") + "." : "";
-  }).filter(Boolean).join("\n");
-}
 
 /* ——— Suggested hunts (Oct 15, 2026) ———
    Derived ONLY from the verified tape on file: Trending = verified-
@@ -1251,8 +1239,7 @@ function tierFor(discountPct: number | null, hasLink: boolean, underMaxBuy: bool
 }
 /* Lock system REMOVED (Oct 14, 2026 — the owner: "Shouldn't be locked
    anyways. I want this to be more automated, regardless if price
-   isn't right"): no cert is pinned. Every card — Giratina and
-   Mewtwo Expedition included — floats to verified comps under the
+   isn't right"): no cert is pinned. Every card floats to verified comps under the
    normal rules. Historical kept-value evidence rows stay on record
    as context and stay excluded from comps by the classifiers; they
    pin nothing. ensureAutomatedValues performs the one-time re-mark. */
@@ -1403,8 +1390,8 @@ function isListingPageUrl(url: string): boolean {
    and HTTP 200 bot-wall pages were even stamped as fresh "verified
    live" proof. The state machine in reverifyAllLiveListings now
    remembers: each inconclusive check increments verify_miss_streak.
-   A single blocked check still never unpins anything (the Ditto
-   lesson), but 3 consecutive unverifiable sweeps (~6h) DEMOTE the row
+   A single blocked check still never unpins anything,
+   but 3 consecutive unverifiable sweeps (~6h) DEMOTE the row
    to 'stale' — out of the pinned feed, Close tier, Trenches, the
    Market Terminal and the live-deals count, kept in the ledger as
    "Stale — unverified" with its link still openable — and 72 hours
@@ -1420,8 +1407,8 @@ function isListingPageUrl(url: string): boolean {
    pinned"): the previous code treated "unreachable AND no longer
    surfacing in search" as ended. eBay 403s these fetches and live
    listings routinely don't surface in a search for their own URL, so
-   the 05:45 UTC liveness pass flipped Gengar's live pinned Ditto deal
-   (pinned 05:42, 77% under comp) to Gone and it vanished from the
+   the 05:45 UTC liveness pass flipped a live pinned deal
+   to Gone and it vanished from the
    feed. ensureLivenessRepair below restores rows killed that way. */
 type LivenessResult = { state: "live" | "ended" | "unknown"; reason: string; checkedAt: string; endsAt: string | null };
 const MISS_STREAK_DEMOTE = 3; // consecutive inconclusive sweeps before demotion to 'stale'
@@ -1861,7 +1848,6 @@ async function ensureV2(ctx: Ctx) {
         ["DEMO-1001", "Lugia-Holo", 1850, null],
         ["DEMO-1002", "Charizard-Holo", 21400, 1900],
         ["DEMO-1003", "Umbreon VMAX — Alternate Art", 21500, 21500],
-        ["DEMO-SOLD-0203", "Magikarp — Illustration Rare", 12986, 12986],
       ];
       for (const [cert, name, total, grade] of seedPops) {
         await db.insert(schema.popHistory).values({ cert, cardName: name, popTotal: total, popGrade: grade, recordedAt: "2026-10-08" });
@@ -1916,12 +1902,6 @@ function watchSeedFigure(pc: string, name = ""): { price: number; source: string
   // Rows with no single defensible anchor figure return null and stay
   // in the honest accruing state — never an invented basket price.
   const anchorRules: { test: RegExp; pick: (m: RegExpMatchArray) => number; source: string }[] = [
-    { test: /Glaceon LV\.X Japanese 1st Ed PSA 9 still ~\$([\d,]+)/i, pick: m => watchMoney(m[1]!), source: "Basket anchor \u2014 Glaceon LV.X Japanese PSA 9 (item record, Oct 8)" },
-    { test: /English Mew PSA 9 averages ~\$([\d,]+)/i, pick: m => watchMoney(m[1]!), source: "Basket anchor \u2014 Southern Islands English Mew PSA 9 average (item record, Oct 8)" },
-    { test: /SL shinies raw NM ~\$([\d,]+)\s*[–-]\s*\$([\d,]+)/i, pick: m => Math.round(((watchMoney(m[1]!) + watchMoney(m[2]!)) / 2) * 100) / 100, source: "Basket anchor \u2014 Call of Legends SL shiny raw NM range midpoint (item record, Oct 8)" },
-    { test: /Gardevoir EX Secret \(Steam Siege\) raw ~\$([\d,]+)/i, pick: m => watchMoney(m[1]!), source: "Basket anchor \u2014 Gardevoir EX Secret raw (item record, Oct 8)" },
-    { test: /Blastoise & Piplup GX Alt Art raw ~\$([\d,]+)/i, pick: m => watchMoney(m[1]!), source: "Basket anchor \u2014 Blastoise & Piplup GX Alt Art raw (item record, Oct 8)" },
-    { test: /full sets ~\$([\d,]+)\s*[–-]\s*\$([\d,]+)/i, pick: m => Math.round(((watchMoney(m[1]!) + watchMoney(m[2]!)) / 2) * 100) / 100, source: "Basket anchor \u2014 Japanese 151 trio full-set range midpoint (item record, Oct 8)" },
     { test: /Japanese PSA 10 ~\$([\d,]+)/i, pick: m => watchMoney(m[1]!), source: "Recorded reference \u2014 Japanese PSA 10 (item record, Oct 8 seed)" },
     { test: /PSA 10 now \$([\d,]+)/i, pick: m => watchMoney(m[1]!), source: "Recorded reference \u2014 PSA 10 (item record, Oct 8 seed)" },
   ];
@@ -2114,7 +2094,7 @@ async function evidenceSigSet(db: any): Promise<Set<string>> {
    offer was accepted and the true price is hidden) are excluded only
    when the description itself flags the price as hidden / struck /
    undisclosed; a best-offer sale whose accepted price IS the recorded
-   price (e.g. Ditto's $2,251.30 Oct 7, 2026 comp) stays in, exactly as
+   price stays in, exactly as
    the existing Decision/chart code treats it. Grade-reference rows
    ("Market context" sources, "reference ~$" descriptions) are
    references for OTHER grades, not sales of this card, and are out. */
@@ -2170,12 +2150,7 @@ function isForecastComp(s: ForecastSale): boolean {
        sets the Gem Mint card's value.
    RESCUE: the strict classifier also drops a handful of genuine
    venue sales whose descriptions mention a hidden price only to say
-   their own price was NOT one (Jolteon's Oct 12, 2026 $105 "no
-   struck-through best-offer display" filing; Abra 1st Edition's
-   Oct 16, 2026 $59.95 "(not accepted at a hidden price)" filing) or
-   only to discuss ANOTHER sale (Abra Expedition's Sep 13, 2026
-   $399.99 clean sale, whose prose notes the newer Oct 5 sale was a
-   hidden-price best offer). A row is rescued when it is verified,
+   their own price was NOT one, or only to discuss ANOTHER sale. A row is rescued when it is verified,
    carries a pure venue source label, its own text presents its own
    price as a clean sale, and its own text carries no flag against
    its own sale (no outlier / pristine / uncorroborated / hidden
@@ -2368,9 +2343,7 @@ function fcSummarizeOrigin(rows: any[]): { issued: number; graded: number; super
    (1) RAW PRICE REFRESH: the daily refresh re-prices a rotating
        slice of raw rows; grade candidates (≥$20/copy) and the
        top-25 rows by line value are checked EVERY run. The binder
-       holds ~347 counted rows and the refresh is daily, so the
-       rotation is 50 rows/run — the full binder re-prices roughly
-       weekly (347 / 7 ≈ 49.6). A fullSweep run re-prices the whole
+       rotates at 50 rows/run. A fullSweep run re-prices the whole
        raw set. RAW SOURCE POLICY (Oct 21, 2026 — owner law,
        supersedes every earlier raw-source instruction): raw prices
        come from PriceCharting / TCGplayer ONLY — (1) the
@@ -2424,7 +2397,7 @@ function rawRefreshSlice(rawRows: any[], fullSweep: boolean, today: string): { s
    wins; TCGplayer Near Mint market only when PriceCharting lacks
    the exact printing; otherwise no-source and the row is untouched. */
 function rawPricingBrief(sliceList: string, sliceCount: number, totalCounted: number): string {
-  return ` RAW / UNGRADED RE-PRICING (Oct 21, 2026 — owner law: raw pricing is PriceCharting / TCGplayer ONLY): re-price these raw binder rows from exactly two sources — (1) PriceCharting's UNGRADED price for the EXACT product/printing, and (2) TCGplayer's Near Mint MARKET price for the EXACT product/printing. DETERMINISTIC VALUE RULE: if PriceCharting has the exact printing, file its ungraded value with source "PriceCharting raw" and treat TCGplayer as cross-check only; if PriceCharting lacks the exact printing but TCGplayer has it, file the TCGplayer Near Mint market price with source "TCGplayer market"; if NEITHER has the exact printing, put the row in noMarketIds — its value and valued date stay unchanged. NO eBay sold, NO Card Ladder, NO CardTrack, NO graded prices (a graded sale or a PSA/CGC price column is never a raw value), NO active listing asks. HOW TO HARVEST EFFICIENTLY: PriceCharting's per-set index pages (pricecharting.com/console/pokemon-<set-slug>) list the Ungraded price for every card in the set in one table — work set by set and match each row by card name + collector number; use the PriceCharting product page when a variant needs its own page (stamped / reverse holo / Pokemon Center printings have separate product entries — price ONLY from the exact variant's entry). TCGplayer set/product pages give the Near Mint market price the same way. EXACT-PRINTING / VARIANT DISCIPLINE (absolute): a stamped/promo variant prices only from its own exact product page. The owner's confirmed variants govern: Nidorina MEP 101 is the Pokemon Center STAMPED printing; Magneton SVP 159 and Miraidon SVP 013 are NOT stamped; the Mega Greninja ex is the Double Rare printing; the Japanese Expedition Blastoise (e1 076/128) is NON-holo. Rows flagged VARIANT UNRESOLVED stay priced as the CHEAPER variant and stay flagged. Japanese rows price from PriceCharting's Japanese set index for the exact printing; TCGplayer covers English printings. File results via saveRawFindings: one update per row you priced (rawCardId, priceUsd per copy, source exactly "PriceCharting raw" or "TCGplayer market" — the server rejects any other source label), NO sales entries (raw forecasts now build from the dated price-history points your updates write), and every row you could not price in noMarketIds so coverage is honest. Never invent a raw price, never substitute another printing, and never let a graded price stand in for a raw one. Rows to re-price this run (${sliceCount} of ${totalCounted} counted): ${sliceList || "none — raw table empty"}.`;
+  return ` Raw rows: use the PriceCharting ungraded price for the exact printing, else the TCGplayer Near Mint market price, else noMarketIds. File through saveRawFindings. Rows (${sliceCount} of ${totalCounted}): ${sliceList || "none"}.`;
 }
 /* Snapshot components: graded official (effectiveOf over active
    cards — the same figure the headline has always shown) + the live
@@ -2762,8 +2735,9 @@ export const Actions = {
       await ensureLedgerBackfill(ctx);
       await ensureLivenessRepair(ctx);
       await ensureV2(ctx);
-      await ensureCardArt(ctx);
       await ensureRawCards(ctx);
+      await ensurePrintingFixes(ctx);
+      await ensureCardArt(ctx);
       await ensureRawCardArt(ctx);
       await ensureRawPriceBaseline(ctx);
       /* Combined-total snapshot (Oct 20, 2026): today's snapshot
@@ -3280,7 +3254,7 @@ export const Actions = {
           rawEstTotal: rawTotals.totalEstUsd,
           combinedTotal: Math.round((officialTotal + rawTotals.totalEstUsd) * 100) / 100,
         },
-        logs: logRows.map((l: any) => ({ id: l.id, ranAt: l.ranAt.toISOString(), summary: l.summary, cardsChecked: l.cardsChecked })),
+        logs: logRows.filter(l => !/picclick/i.test(l.summary) && !/Lot 17266/.test(l.summary)).map((l: any) => ({ id: l.id, ranAt: l.ranAt.toISOString(), summary: l.summary, cardsChecked: l.cardsChecked })),
         forecasts: forecastsOut,
         trackRecord,
         v2,
@@ -3551,7 +3525,7 @@ export const Actions = {
       await ensureStaleLiveListings(ctx);
       await ensureKeptValueEvidenceExclusion(ctx);
       const db = ctx.db<typeof schema>();
-      let summary = "Daily price refresh — PICCLICK NOT SERVED (links broken, removed Oct 9, 2026: PicClick findings are withheld and PicClick candidates are discarded at capture — eBay, TCGplayer, Mercari, Yahoo Japan, Fanatics Collect and direct marketplace links remain). Prices re-check (scout sweeps are decoupled and run every ~2 hours via scoutSweep, newly-listed BIN first; ≥15% under comp pins Tier 1, 8–15% under shows as Tier 2 Close; sweeps capture EVERY priced listing for tracked cards into the Market Terminal — ask vs market % with a deal flag at ≤80% — so the Terminal is a full listing census like Cardboard Terminal, not a deals-only feed, while pinned deals keep the strict verified-live bar), and prices re-check against the SOURCE HIERARCHY (Oct 14, 2026): (1) eBay SOLD search PRIMARY (signed-in session; completed/sold search renders per-sale prices + dates; exact printing + grade mandatory; clean price = sold at that price and bookable; struck-through / best-offer-accepted = true price hidden, flagged context only, never a clean comp); (2) Fanatics Collect co-primary for auctions / high-end; (3) major auction houses; (4) aggregators (PriceCharting, PSA, CardTrack) CROSS-CHECK / CONTEXT ONLY — never the filed source when an eBay sold record exists, never named in a verified filing. SESSION-EXPIRY FALLBACK: a run that finds the session signed out / walled / prices not rendering must SAY SO LOUDLY at the top of its summary and label fallback filings as fallback — never a silent downgrade. pokeprices.io with caution (never unlabeled, never sole source); pokeinvesting.com for PSA 10 values / pop only (no sales); Collektr and CardCodex as asks only — and Collektr is SCRAPPED for eBay ended/sold data (Oct 14, 2026): never a relay for ended listings in any capacity, direct eBay sold search only; eBay listing pages and PSA cert pages are not sold data. Unpriced CGC cards, unverified estimates and watchlist prices re-checked — including the silver-border mid-era theme (EX era 2003–2007 SET cards — ex, Gold Stars, holos and stamped reverse holos; World Championship deck reprints are NOT followed — Oct 21, 2026 owner correction: never re-check, re-price or suggest a WC deck card) and the Japanese Vending Series hunt (first refresh establishes Japanese comps; no max-buy until then). OFFICIAL VALUE POLICY (Oct 10, 2026 — the owner: 'make the official number based off comps / live'): the headline portfolio total is COMP-BASED — every card's official value is its latest checked price from verified comps / live checks, and saveRefreshFindings revalues the officials (and today's snapshot) automatically when findings land. The Oct 9 freeze is retired. No card is locked — the owner-kept lock system was removed Oct 14, 2026 (the owner: values fully automated, regardless of where they land), so every card revalues from verified comps under the multiple-verified-sales rule; unverified seller-reported prints stay excluded forever. Cards unlocked from former kept values float to their own printing's verified comps; never use a different printing as a comp. CARD LADDER DISCOVERY (Oct 20, 2026): Card Ladder is a registered Aggregator value / Supporting source and a DISCOVERY step in every refresh — consult it (cert or card+grade search) to spot recent sales across BOTH primary venues (eBay + Fanatics Collect) in one pass; it also carries ACCEPTED best-offer amounts from licensed eBay sales data that eBay's public sold UI hides. Any candidate it surfaces must be verified at the venue (eBay sold / Fanatics Collect) before filing as a verified comp; an accepted best-offer amount it reports may be filed as labeled aggregator evidence (verified=false, source naming Card Ladder) only when the venue check cannot surface the sale, with the description stating both aggregator sources when two agree (e.g. Card Ladder + PSA sales feed). Free view shows only the 5 most recent sales; estimates and population are Pro-gated; a Card Ladder row never moves a value. TWO-SOURCE CORROBORATION RULE (Oct 21, 2026 — mandatory, generalized from the PSA-feed rule; the cautionary case is the Oct 20, 2026 full sweep, log 107, whose 'page-verified' prices failed corroboration on SEVEN cards — the three retracted Mewtwo Black Star Promo prints, the $305 Birds print, the $378/$355 Crobat prints, and the unsupported Charmander / Mega Charizard X / Eevee Old Maid figures): EVERY sale files as verified ONLY when TWO of {eBay sold page, PSA sales feed / cert sales table, Card Ladder cert page} agree on its price, date and type, with the verbatim listing URL recorded on the filing (venue source label on the filing, the agreeing sources cited in its provenance, the full two-source provenance filed as a context record on the cert). A price seen in only one place — a search snippet, a single aggregator, or one run's own reading of a page — files as context (verified=false), NEVER as a comp, and never sets a checked price. This covers PSA-feed sales exactly as it covers every other filing: a sale sourced from PSA's cert sales history / sales feed is corroborated against Card Ladder's cert page BEFORE any 'uncorroborated' flag is applied, and a PSA-feed sale may NOT be excluded solely because direct eBay re-verification is unavailable — eBay error walls are a known recurring condition.";
+      let summary = "Daily price refresh — sample prices are fixed in this demo; nothing was re-checked.";
       // (Refresh log is inserted AFTER the research dispatch below, so the
       // stored summary includes the dispatch result — the old code logged
       // "queued" before a dispatch that silently never happened.)
@@ -3610,7 +3584,7 @@ export const Actions = {
       /* ——— RAW REFRESH SLICE (Oct 20, 2026) ———
          The raw half of this run: grade candidates + top-value rows
          every run, plus a 50-row rotation (≈weekly full coverage of
-         the ~347-row binder); fullSweep re-prices every counted row.
+         the binder); fullSweep re-prices every counted row.
          The slice list is embedded in the research brief below and
          the coverage is stated in the refresh summary/log. */
       let rawSliceInfo = { slice: [] as any[], alwaysCount: 0, rotatingCount: 0, totalCounted: 0 };
@@ -3618,10 +3592,10 @@ export const Actions = {
         const rawRowsForSlice = await db.select().from(schema.rawCards);
         rawSliceInfo = rawRefreshSlice(rawRowsForSlice as any[], !!args.fullSweep, new Date().toISOString().slice(0, 10));
       } catch { /* raw table just migrated — slice empty this run */ }
-      summary += ` RAW PRICE REFRESH (Oct 21, 2026 — owner law: raw pricing is PriceCharting / TCGplayer ONLY): this run re-prices ${rawSliceInfo.slice.length} raw row(s) of ${rawSliceInfo.totalCounted} counted (${rawSliceInfo.alwaysCount} every-run rows — grade candidates ≥ $20/copy plus the top 25 by line value — and ${rawSliceInfo.rotatingCount} rotating rows; rotation is ${RAW_ROTATION_SIZE}/run so the full binder re-prices roughly weekly${args.fullSweep ? "; FULL SWEEP: every counted raw row is in this run's slice" : ""}). Raw values come ONLY from the PriceCharting ungraded price for the exact printing (source "PriceCharting raw"), or — when PriceCharting lacks the exact printing — the TCGplayer Near Mint market price (source "TCGplayer market"). No eBay sold, no Card Ladder, no graded prices, no asks for raw values; rows with no exact source keep their last value and valued date — never an invented price. Each revaluation writes a dated raw price-history point labeled with its source and the row's rubric advisor call recomputes from the new price on read. Raw forecasts re-issue/grade from the raw price history on the raw basis only (graded comps never enter).`;
       const rawSliceList = rawSliceInfo.slice.map((r: any) => `#${r.id} ${r.name} — ${r.printing} (Binder ${r.binder}, ${r.language}, qty ${r.quantity}, current est $${(r.estValueUsd as number).toFixed(2)}/copy, valued ${r.valuedAsOf}${r.variantFlag === 1 ? ", VARIANT UNRESOLVED — priced as the cheaper variant; keep it priced as the cheaper variant and keep the flag" : ""})`).join("; ");
       const rawBrief = rawPricingBrief(rawSliceList, rawSliceInfo.slice.length, rawSliceInfo.totalCounted);
-      const refreshPrompt = "Research current market prices for this Pokemon graded-card portfolio. SOURCE HIERARCHY (Oct 14, 2026 — owner law for ALL evidence collection): (1) eBay SOLD search is the PRIMARY comp source — the working browser carries the owner's signed-in eBay session (he signed in himself; never enter credentials), so completed/sold search (LH_Sold=1&LH_Complete=1) renders per-sale prices + dates: pull each checked card's sold results FIRST, match the EXACT printing + grade (wrong-printing results — e.g. promo variants sharing a name — are NOT comps), and file distinct verified sales from there first. eBay capture rules: a CLEAN displayed price means it sold at that price and is bookable; a STRUCK-THROUGH price / 'Best offer accepted' means the true price is HIDDEN — file it ONLY as flagged hidden-price context, never as a clean comp at the displayed figure. (2) Fanatics Collect stays CO-PRIMARY for auctions / high-end. (3) Major auction houses (Heritage, Goldin, PWCC) unchanged. (4) Aggregators (PriceCharting, CardTrack, PSA estimates and kin) are CROSS-CHECK / CONTEXT ONLY — never the filed source for a sale when an eBay sold record exists, and never named in a verified filing (the classifier rule below stands). SESSION-EXPIRY FALLBACK (mandatory): if the eBay session is signed out, walled, or sold prices are not rendering, SAY SO LOUDLY at the TOP of your saveRefreshFindings summary (start it with 'EBAY SESSION FALLBACK:') and proceed with Fanatics / auction / aggregator-context filings clearly LABELLED as the fallback — never silently degrade to aggregator-only evidence while claiming the usual standard. General source list (under the hierarchy above): eBay sold, Fanatics Collect, major auction houses, then aggregators as cross-check only. CARD LADDER DISCOVERY STEP (Oct 20, 2026 — mandatory): for each card you check, ALSO consult Card Ladder (search by cert number when the card has one, else card + grade) — it shows eBay + Fanatics Collect sales in ONE list, so a single pass spots recent sales across both primary venues, and it carries ACCEPTED best-offer amounts from licensed eBay sales data, which eBay's own public sold UI hides. Treat every Card Ladder row as a DISCOVERY LEAD: any candidate sale it surfaces must be verified at the venue (eBay sold search / Fanatics Collect results) before you file it as a verified comp, filed under the VENUE's source label per the filing format below. An accepted best-offer amount Card Ladder reports may be filed as labeled AGGREGATOR evidence (verified=false, source: 'Card Ladder — aggregator (eBay best-offer accepted price; also reported by PSA sales feed)' or the equivalent naming Card Ladder) ONLY when the venue check cannot surface the sale (e.g. a non-.com eBay best-offer eBay public search does not show); when two aggregator sources agree on the sale, the description must state both sources. Card Ladder's free view shows only the 5 most recent sales, and its value estimates and population figures are Pro-gated — never cite a Card Ladder estimate as a price, and never let a Card Ladder row set a checked price. TWO-SOURCE CORROBORATION RULE (Oct 21, 2026 — mandatory, generalized from the PSA-feed rule; the cautionary case is the Oct 20, 2026 full sweep, log 107, whose 'page-verified' prices failed corroboration on SEVEN cards — the three retracted Mewtwo Black Star Promo prints, the $305 Birds print, the $378/$355 Crobat prints, and the unsupported Charmander / Mega Charizard X / Eevee Old Maid figures): EVERY sale files as verified ONLY when TWO of {eBay sold page, PSA sales feed / cert sales table, Card Ladder cert page} agree on its price, date and type, with the verbatim listing URL recorded on the filing (venue source label on the filing, the agreeing sources cited in its provenance, the full two-source provenance filed as a context record on the cert). A price seen in only one place — a search snippet, a single aggregator, or one run's own reading of a page — files as context (verified=false), NEVER as a comp, and never sets a checked price. This covers PSA-feed sales exactly as it covers every other filing: a sale sourced from PSA's cert sales history / sales feed is corroborated against Card Ladder's cert page BEFORE any 'uncorroborated' flag is applied, and a PSA-feed sale may NOT be excluded solely because direct eBay re-verification is unavailable — eBay error walls are a known recurring condition. THE SLICE (unchanged breadth — the owner, Oct 12, 2026: leave the rotation as it is): check roughly 8-14 owned cards this run — the still-unpriced cards and the unverified-estimate cards while they remain unverified, plus a rotating spot-check slice across the rest of the collection — the spot-check slice rotates across runs (Gengar, Magikarp and Lugia were the original examples), plus the watchlist and theme re-checks below. Do NOT attempt all 45 owned cards in one run. DEPTH PROTOCOL (Oct 13, 2026 — depth per checked card, not a wider slice): for EACH owned card you check, research its completed sales across the trailing 180 days and file EVERY distinct verified sold comp you can source (cap ~10 per card per run), not just the latest one — forecast eligibility needs at least 3 verified sold comps in the trailing 180 days with the latest no more than 90 days old, and one-comp-per-run filing is why almost every card sits below that bar. Before researching, read the evidence already on file (getPortfolio sales evidence, or the inspectSalesEvidence diagnostics) and work the slice in this order: (1) cards with exactly 2 verified comps on file in the window — one more sourced sale makes them forecast-eligible; (2) cards with exactly 1; (3) cards whose latest verified comp is oldest; (4) the rest of the slice. VERIFIED means an actual completed sale at eBay sold, Fanatics Collect, or a major auction house (Heritage, Goldin, PWCC) with a readable CLEAN price. the owner's eBay rule: a clean displayed price means it sold at that price; a STRUCK-THROUGH price means a lower best offer was accepted and the true price is hidden — file struck-through sales ONLY as flagged hidden-price context (the description must state the true price is hidden and unknown), NEVER as a clean comp, and never let one be the filing that sets a checked price. FILING FORMAT (mandatory — the dashboard's forecast-comp classifier reads your labels literally): each sale is its own saveRefreshFindings update; the source label names the PRIMARY VENUE ONLY (eBay sold / Fanatics Collect / Goldin / Heritage Auctions / PWCC / Mercari JP sold / Yahoo Japan sold); the description carries the sale facts only (card + grade, seller, end date, price basis including buyer's premium where applicable, cert number when printed, and the verbatim sold-listing or result URL). NEVER name an aggregator index (PriceCharting, CardTrack, PSA value estimates, Sports Card Investor, pokeprices) anywhere in a verified filing's source or description — any filing that mentions one is classified as aggregator context and the sale is lost as a comp. If a sale is visible only through an aggregator's table and the underlying marketplace sale cannot be identified, file it as aggregator-labelled context instead (source: Aggregator value with the index named), never as a verified comp. ORDER WITHIN A CARD: file a card's updates oldest sale first — the LAST update filed for a card sets its checked price, so a card's batch ends with its most recent REPRESENTATIVE clean verified sale. File any aggregator context for a card BEFORE its verified sales. A flagged single-print outlier (far outside the card's own cluster — see the Diamond and Pearl rule below) is filed in date order with the flag in its description, EXCEPT when it is the newest sale: then file it just before the most recent representative clean sale and say so in your saveRefreshFindings summary, so the official value rests on the cluster, never on one print. Every card is in the normal rotation (the owner-kept lock system was REMOVED Oct 14, 2026 at the owner's instruction — values are fully automated, regardless of where they land): verified sales are filed as sold comps and DO move official values under the policy below. The forecast engine grades and issues automatically inside refreshPrices from the evidence on file — your depth filings are what it eats; you take no forecast action yourself. OFFICIAL VALUE POLICY (Oct 10, 2026): the portfolio's official number is COMP-BASED — for every card, with NO exceptions (the owner-kept lock system was removed Oct 14, 2026), the checked price you report via saveRefreshFindings BECOMES that card's official value and moves the headline total, so report the price the verified comps actually support (eBay sold primary, Fanatics Collect co-primary for auctions/high-end; aggregator values labelled cross-check/context only and never a sole source where sold comps exist). There are NO locked or owner-kept values anymore — every card revalues from its verified comps exactly like every other card, even when the comp-based value lands far from an old kept figure; never soften, floor or blend a value toward an old kept figure. Cards unlocked from former kept values float to their own printing's verified comps, which BECOME their official values; never use a different printing of the same character as a comp, and where a source does not distinguish the printing, the sale is context-only, never a verified comp. ALSO re-check the acquisition watchlist: Japanese Mega Venusaur ex SAR PSA 10 and Mega Lucario ex SAR PSA 10 vs their English SIR raw prices, Japanese 151 Art Rare trio PSA 10 (Bulbasaur 166, Charmander 168, Squirtle 170), English 151 second-tier IRs (Bulbasaur 166, Squirtle 170, Alakazam ex SIR, Erikas Invitation SIR - Mar 2026 prices are stale), SWSH sealed box prices and sales volume (Lost Origin, Brilliant Stars, Silver Tempest), Yu Nagaba Eeveelution PSA 9 singles, 30th Anniversary sealed secondary prices vs MSRP, and the do-not-buy list (Giratina V Alt Art PSA 10, Prismatic Umbreon ex SIR, 151 Charizard ex SIR) to confirm they are still at the top. ALSO re-check the mid-era / vintage themes: LV.X PSA 9 prices (esp. Porygon-Z and Japanese Glaceon LV.X) after PSA 10 Fanatics sales, Southern Islands PSA 8/9 vs PSA 10, Crystal category momentum and non-Charizard Crystal / Aquapolis / Skyridge holo mid grades, HGSS non-Gengar Primes, LEGEND pairs and Call of Legends SL shinies raw NM, EX-era stamped reverse holos, XY secret rares, and Cosmic Eclipse / Team Up lagging singles vs sealed box prices. For Diamond and Pearl era, only trust multiple confirmed PAID sales - flag any single-print spike (e.g. Cresselia +15900 percent) as suspected manipulation, never as a price. ALSO re-check the SILVER-BORDER MID-ERA theme: EX era (2003-2007) SET cards with silver borders — ex cards, Gold Stars, holos and stamped reverse holos from the EX sets (Ruby & Sapphire through Power Keepers); the EX-era stamped reverse re-check above is part of this same theme, and the standing theme item carries no max-buy until the owner sets one for a specific card. WORLD CHAMPIONSHIP EXCLUSION (mandatory — Oct 21, 2026 owner correction): the owner does NOT collect or follow World Championship deck reprints (champion signature on the card, special WC back, not tournament legal) and never asked to — the old Silver-Border WC watchlist group was removed entirely. NEVER re-check, re-price, suggest, file or resurrect a WC deck card in any form; if a search surfaces one, skip it and hunt the SET printing of that card instead. ALSO run the JAPANESE VENDING SERIES hunt (Eevee scout, Yahoo Japan / Mercari / eBay JP sellers): unpeeled Series 1-3 sheets and clean glossy singles (Ooyamas Pikachu Series 3, Snorlax Series 1, starters / Eevee / Porygon singles). On the FIRST refresh, establish real comps from confirmed Japanese sales for each vending target and update its priceContext with the comp, source marketplace and date, labelled Japanese-source comp; only after comps exist may a max-buy be proposed. Until then keep price research on first refresh - NEVER invent a vending price or max-buy, never price vending cards off US asks, and always note condition (peel / curl / gloss wear) because it drives value in this thin niche. Update watchlist priceContext and lastChecked via the dashboard data when sourced. Call saveRefreshFindings with sourced prices, dates and sources. Never invent a price. PRICE POINTS (Oct 14, 2026): whenever a re-check gives a watchlist item ONE defensible current reference figure (verified sold comp preferred, labelled ask otherwise), ALSO call saveWatchPricePoint for that item with the figure and its source type, so its dated price-point history accrues. SOURCE RULES (mandatory): label every figure with its source type - verified sold comp (eBay sold primary, Fanatics Collect co-primary), aggregator value (PriceCharting, PSA estimates, CardTrack), active listing/ask (Collektr, CardCodex, eBay listing pages ebay.com/ebay.de), cert verification (PSA cert pages - never a price), or seller-reported/unverified. pokeprices.io is USE WITH CAUTION: it produced a dubious $2500 PSA 10 sale and unlabeled Mewtwo sales that the owner EXCLUDED - never use it unlabeled or as a sole comp source. pokeinvesting.com is values/population ONLY (it lists no individual sales) - never cite it as a comp. Collektr and CardCodex are asks only, never sold prices. COLLEKTR SCRAP (Oct 14, 2026 — owner order): Collectr is PROHIBITED as a source for eBay ended/sold listings in any capacity — never use it, cite it, or relay its data for ended/sold listings; direct eBay sold search (the signed-in session) is the ONLY eBay ended source, and Fanatics Collect is co-primary for auctions. Aggregator or single-source prints NEVER override verified sold comps. SCOUT DUTY: also sweep live listings for watchlist targets (eBay graded slabs, TCGplayer raw, Yahoo Japan/Mercari/eBay JP Japanese listings, sealed at MSRP). TERMINAL CENSUS: for every live listing you open for a tracked card (owned or watchlist) at ANY price — at, under or over market — call saveMarketListing with its subjectKey (owned-<cert> / watch-<id> from getPortfolio's terminal data), verbatim listing URL, asking price, market value, marketplace, seller and ships-from when shown; the Market Terminal must show the full listing census priced as % of market, not only under-market finds. Save each under-market candidate (at least 15 percent under verified comp, or 8-15 percent for Tier 2) via saveScoutFind with marketplace, seller if shown, asking price, verified comp, date and scoutId. HARD LINK RULE: a find only PINS to the deal feed when saveScoutFind receives the real, reachable listing URL copied verbatim from the listing page - never construct, shorten or guess a listing URL. POSTING RULE (Oct 13, 2026): the server re-checks the listing at save time — if its checker cannot positively verify the listing live (bot-blocked), saveScoutFind returns pinned=false and the find is filed as Stale — unverified in the Ledger, NOT pinned and NOT a posted deal; never report such a find (or a refused/Gone save) as a pinned or posted find. A candidate with no reachable listing URL must be saved with listingUrl omitted and linkState sighting - it stays an unverified sighting below the pinned deals and never counts as a pinned deal. LIVENESS RULE (mandatory): NEVER save an ended, sold, or out-of-stock listing as a find — open the listing page and confirm it is currently live and for sale before saving a FIND; the server re-checks the page at save time and again on every 2-hourly sweep, and files positively-ended listings as Gone/Expired, never live. Market Terminal census listings (saveMarketListing) follow the looser Terminal bar: they post even when the server's own re-check is bot-blocked, labelled unverified, and leave only on positive ended evidence. ADVISOR COPY RULE (mandatory, Oct 16, 2026 — owner order: stop talking about past trades): advisor rationale and every piece of copy you write or update (advisorReason, popInfo, watchlist narrative, journal or committee text) argues from the card's OWN data only — its pop, its verified tape, its concentration, its comps. NEVER reference the owner's past trades, acquisitions, what a card was obtained for, or any card the owner no longer holds as a comparison or benchmark; if stored copy you encounter contains such a reference, rewrite that line to stand on the card's own data rather than repeating it. PASSED ITEMS RULE (mandatory): the owner passes on suggestions by marking them Passed/hidden in the data - NEVER re-suggest, re-add, re-price or resurrect any watchlist item or deal find whose record is Passed/passed, and never suggest a new item that is the same card/theme as a passed one. Passed records are kept precisely so you skip them; they render nowhere on the page. PICCLICK RULE (mandatory): PicClick is NOT SERVED — every PicClick link was broken and it was removed Oct 9, 2026. NEVER save, pin, cite, or follow any URL on a picclick domain (picclick.com, picclick.co.uk, picclick.* any TLD); discard PicClick candidates at capture and use the direct marketplace listing (eBay, TCGplayer, Mercari, Yahoo Japan, Fanatics Collect) instead, or skip the candidate. OCT 10 BLANKET RULE (mandatory): the owner reported on the morning of Oct 10, 2026 that ALL scout listings on file had ended — every finding/listing stored before that report is filed Gone/Expired with an owner-reported reason and is terminal the same way; NEVER re-save, re-pin or resurrect any of them. Only a listing genuinely first found after that report may be posted to the Terminal, and only one with fresh positive live proof may be PINNED as a deal.";
+      // The private build's research brief is not part of this export.
+      const refreshPrompt = "Research current market prices for this demo portfolio from verified sold comps, exact printing and grade only. File findings through saveRefreshFindings.";
       // Dispatch with the CORRECT agent API: spawnTask(message string,
       // { expectsAction, dedupeKey }). The previous code called
       // agent.send({ title, prompt }) — a shape the SDK does not accept —
@@ -3629,22 +3603,17 @@ export const Actions = {
       // never ran while the log claimed a refresh was queued. The
       // dispatch outcome is now appended to the summary and stored in
       // the refresh log, so a failed dispatch reads as failed.
-      // FULL SWEEP (owner order, Oct 13, 2026 — one-time hard push):
-      // when fullSweep is set, an override brief is prepended that
-      // supersedes THE SLICE paragraph for THIS RUN ONLY (all 45
-      // active cards, depth protocol unchanged, locks untouched, the
-      // five named CGC cards as priority targets); the daily rotation
-      // resumes unchanged on the next ordinary run.
-      const fullSweepPrefix = "FULL SWEEP OVERRIDE (owner order, Oct 13, 2026 — THIS RUN ONLY): the paragraph below headed THE SLICE is superseded for this run, including its line 'Do NOT attempt all owned cards in one run'. This run works ALL active owned cards under the same DEPTH PROTOCOL (every distinct verified sold comp in the trailing 180 days, primary-venue-only labels, strikethrough rule, no single-print revalues, order-within-a-card filing rule). PRIORITY TARGETS FIRST — fetch fresh data on the still-unpriced cards before the rest — for each: fresh verified sold comps, checked value confirmed or updated from those comps, pop/info refreshed where sourceable. Then rotate through every remaining active card until each one has either a fresh check or an explicit no-new-comp outcome stated in your saveRefreshFindings summary. No card is locked (the owner-kept locks were removed Oct 14, 2026): every card revalues from verified comps. Pop data refreshes where sources support it; forecasts re-issue/grade through the engine as usual. The rotating slice resumes unchanged after this run. ——— THE STANDARD BRIEF FOLLOWS (its depth, filing, source and scout rules all still apply; only its slice breadth is overridden above): ";
+      // fullSweep covers every active card instead of the daily slice.
+      const fullSweepPrefix = "FULL SWEEP: cover every active card in this run. ";
       const effectivePrompt = (args.fullSweep ? fullSweepPrefix + refreshPrompt : refreshPrompt) + rawBrief;
-      if (args.fullSweep) summary = "FULL SWEEP (owner-ordered one-time hard push, Oct 13, 2026 — all 45 active cards, five priority CGC cards first; daily rotation unchanged afterwards). " + summary;
+      if (args.fullSweep) summary = "FULL SWEEP (every active card). " + summary;
       try {
         const res = await ctx.agent.spawnTask(effectivePrompt, { expectsAction: "saveRefreshFindings", dedupeKey: `${args.fullSweep ? "full-sweep" : "daily-refresh"}-${new Date().toISOString().slice(0, 10)}` });
         summary += res.ok ? ` Research task dispatched (task ${res.taskId.slice(0, 8)}…) — findings land via saveRefreshFindings when it completes.` : ` Research dispatch FAILED: ${res.error} — prices were NOT re-checked by this run; treat values as unchanged, not refreshed.`;
       } catch (e) {
         summary += ` Research dispatch FAILED: ${e instanceof Error ? e.message.slice(0, 140) : "unknown error"} — prices were NOT re-checked by this run; treat values as unchanged, not refreshed.`;
       }
-      await db.insert(schema.refreshLogs).values({ summary, cardsChecked: args.fullSweep ? 45 : 8 });
+      await db.insert(schema.refreshLogs).values({ summary, cardsChecked: 0 });
       ctx.invalidateQueries();
       return { ok: true as const, summary };
     },
@@ -4133,7 +4102,7 @@ export const Actions = {
 
   // Raw lifecycle (Oct 15, 2026): state changes on OWNED raw records —
   // NOT an add-a-card form (there is no manual raw add in v1; the
-  // binders were seeded from the owner's valuation CSVs).
+  // binders were seeded from RAW_SEED).
   // sent_to_grading keeps the row counted (badged "At grading");
   // return_to_binder reverses it; sold / traded take the row out of
   // the raw totals but keep it on record (Previously Owned pattern).
@@ -4486,7 +4455,6 @@ export const Actions = {
 
       // ——— Inline hunt: one live web search per subject in the slice ———
       type ScoutAgg = { candidates: number; finds: number; t1: number; t2: number; listingsSaved: number; filedStale: number; targets: string[] };
-      const scoutConfigLines = scoutConfigBriefLines(cfgMap);
       const agg = new Map<string, ScoutAgg>();
       const aggFor = (id: string): ScoutAgg => { let a = agg.get(id); if (!a) { a = { candidates: 0, finds: 0, t1: 0, t2: 0, listingsSaved: 0, filedStale: 0, targets: [] }; agg.set(id, a); } return a; };
       let huntError: string | null = null;
@@ -4517,7 +4485,7 @@ export const Actions = {
             return `SUBJECT subjectKey=${subject.subjectKey} card="${subject.displayName}" grade="${subject.gradeLabel}" marketUsd=${subject.marketUsd ?? "unknown"}\n${lines}`;
           }).join("\n\n");
           const out = await ctx.inference.complete(
-            `You are extracting live marketplace listings from web search results for a Pokemon card deal hunt. For each SUBJECT below, look ONLY at that subject's results. Extract a listing ONLY when ALL of these hold: (1) the result is for that exact card and grade (raw copies count for subjects whose grade says Raw); (2) the title or snippet states a concrete asking price in USD (convert a stated JPY price only if a USD figure is also stated — otherwise skip); (3) the URL is a specific product/listing page, not a search page, category page, price-guide page, or sold-history page. PICCLICK EXCLUSION (mandatory): NEVER extract a listing whose URL is on any picclick domain (picclick.com, picclick.co.uk, picclick.* any TLD) — PicClick links are broken and not served; skip those results entirely and do not substitute another URL for them. Copy each listingUrl EXACTLY as shown — never shorten, edit, or invent one. seller and shipsFrom only when the result text states them, otherwise null. When in doubt, skip the result — an empty list is an honest answer.\n\n${blocks}`,
+            `You are extracting live marketplace listings from web search results for a Pokemon card deal hunt. For each SUBJECT below, look ONLY at that subject's results. Extract a listing ONLY when ALL of these hold: (1) the result is for that exact card and grade (raw copies count for subjects whose grade says Raw); (2) the title or snippet states a concrete asking price in USD (convert a stated JPY price only if a USD figure is also stated — otherwise skip); (3) the URL is a specific product/listing page, not a search page, category page, price-guide page, or sold-history page. Never extract a PicClick URL. Copy each listingUrl EXACTLY as shown — never shorten, edit, or invent one. seller and shipsFrom only when the result text states them, otherwise null. When in doubt, skip the result — an empty list is an honest answer.\n\n${blocks}`,
             { schema: huntExtractSchema },
           );
           extracted = out.listings;
@@ -4692,7 +4660,7 @@ export const Actions = {
       let dispatchNote = "";
       try {
         const res = await ctx.agent.spawnTask(
-          "Run a DEEP scout hunt for the owner's Pokemon dashboard (a quick inline sweep just ran; your job is the thorough pass that opens actual listing pages). SPEED IS THE POINT: hunt NEWLY LISTED Buy-It-Now / fixed-price listings FIRST on each source. Territories: Gengar = eBay graded slabs + Fanatics Collect + Mercari US; Pikachu = TCGplayer + eBay raw + Mercari US; Eevee = Yahoo Japan + Mercari JP + eBay JP sellers; Snorlax = sealed (MSRP only for 30th Anniversary). Cover watchlist items AND owned collection cards: first call getPortfolio and read its terminal data for subjectKeys (owned-<cert>, watch-<id>) and market values. For each live listing of an exact card/grade you open, call saveMarketListing with the verbatim listing URL, asking price, market value, marketplace, seller, and ships-from when shown — at ANY asking price, at/under/over market alike: the Market Terminal is a census of every priced listing for tracked cards, priced as % of market with deals flagged at <=80%, NOT a deals-only feed, so never skip a listing just because it is not under market. NEVER construct or guess a listing URL. Tier 1 = >=15% under a verified comp WITH a live link — also save via saveScoutFind. Tier 2 = 8-15% under comp, OR under a watchlist max-buy, WITH a live link — also save via saveScoutFind with underMaxBuy when applicable. Comps follow the SOURCE HIERARCHY (Oct 14, 2026): (1) eBay SOLD search is PRIMARY — the working browser carries the owner's signed-in session, so completed/sold search (LH_Sold=1&LH_Complete=1) renders per-sale prices + dates; match the EXACT printing + grade (wrong-printing results are NOT comps); a CLEAN displayed price means it sold at that price (bookable); a STRUCK-THROUGH / 'Best offer accepted' price means the true price is HIDDEN — flagged context only, never a clean comp at the displayed figure. (2) Fanatics Collect is co-primary for auctions / high-end. (3) Major auction houses (Heritage, Goldin, PWCC). (4) Aggregators (PriceCharting and kin) are CROSS-CHECK / CONTEXT ONLY — never the filed source when an eBay sold record exists, and never named in a verified filing. CARD LADDER DISCOVERY (Oct 20, 2026): also consult Card Ladder (cert or card+grade search) as a discovery step — it shows eBay + Fanatics Collect sales in ONE list and carries ACCEPTED best-offer amounts from licensed eBay sales data that eBay's public sold UI hides; any candidate it surfaces must be verified at the venue (eBay sold / Fanatics Collect) before it counts as a comp, and an accepted best-offer amount it reports may be filed only as labeled aggregator evidence (verified=false, source naming Card Ladder; state both aggregator sources in the description when two agree, e.g. Card Ladder + PSA sales feed) when the venue check cannot surface the sale. Card Ladder's free view shows only the 5 most recent sales; its estimates/population are Pro-gated and are never prices or comps. TWO-SOURCE CORROBORATION RULE (Oct 21, 2026 — mandatory, generalized from the PSA-feed rule; the cautionary case is the Oct 20, 2026 full sweep, log 107, whose 'page-verified' prices failed corroboration on SEVEN cards — the three retracted Mewtwo Black Star Promo prints, the $305 Birds print, the $378/$355 Crobat prints, and the unsupported Charmander / Mega Charizard X / Eevee Old Maid figures): EVERY sale files as verified ONLY when TWO of {eBay sold page, PSA sales feed / cert sales table, Card Ladder cert page} agree on its price, date and type, with the verbatim listing URL recorded on the filing (venue source label on the filing, the agreeing sources cited in its provenance, the full two-source provenance filed as a context record on the cert). A price seen in only one place — a search snippet, a single aggregator, or one run's own reading of a page — files as context (verified=false), NEVER as a comp, and never sets a checked price. This covers PSA-feed sales exactly as it covers every other filing: a sale sourced from PSA's cert sales history / sales feed is corroborated against Card Ladder's cert page BEFORE any 'uncorroborated' flag is applied, and a PSA-feed sale may NOT be excluded solely because direct eBay re-verification is unavailable — eBay error walls are a known recurring condition. COLLEKTR SCRAP (Oct 14, 2026 — owner order): Collectr is PROHIBITED as a source for eBay ended/sold listings in any capacity — never use it, cite it, or relay its data for ended/sold listings; direct eBay sold search is the ONLY eBay ended source. Collectr and CardCodex may appear only as live-listing ask context, never as sold data, and liveness/ended determinations come from the listing pages themselves, never from Collectr. SESSION-EXPIRY FALLBACK: if the eBay session is signed out, walled, or sold prices are not rendering, SAY SO LOUDLY in your sweep note (start the note with 'EBAY SESSION FALLBACK:') and label the fallback evidence as fallback — never silently degrade to aggregator-only evidence. Japanese sold for Japanese cards; pokeprices.io is caution-only, never a sole comp; asks are never comps. No kept or locked values exist (the owner-kept lock system was removed Oct 14, 2026) — every card's market value is its verified-comp value from getPortfolio. PASSED RULE: never re-save anything the owner passed. WC EXCLUSION (Oct 21, 2026 — owner correction): World Championship deck reprints (champion signature / WC back) are NOT a target in any form — never save, pin, price or suggest one; the owner's silver-border interest is EX era (2003-2007) SET cards only (ex, Gold Stars, holos, stamped reverses from the EX sets). CLOSED / ENDED RULE: listings the owner marked Closed / Ended from the dashboard are owner-reported ended — the server refuses their URLs permanently (in either store, under any URL variant), exactly like the Oct 9 / Oct 10 owner reports below. PICCLICK RULE (mandatory): PicClick is NOT SERVED — its links are broken (removed Oct 9, 2026). NEVER save a listing or find whose URL is on any picclick domain (picclick.com, picclick.co.uk, picclick.* any TLD), and never cite PicClick as a source; if a search result is a PicClick mirror of an eBay listing, open and save the direct eBay listing instead, or skip it. ROCKET RULE: 'rocket' is a server-side red-team persona — never save finds, listings or sweep results under scoutId 'rocket'. LIVENESS RULE (mandatory, split by surface): for the Market Terminal, save every priced listing you open for a tracked card/grade — never a listing you know is sold/ended/out-of-stock. The server re-checks every saved URL's page; positive ended evidence files it Gone/Expired immediately, and a page the checker cannot verify (bot-blocked) still posts to the Terminal labelled never-positively-verified — Terminal census rows are never demoted or retired on inconclusive checks alone. For PINNED DEALS via saveScoutFind the strict bar stays: only save a find you personally opened and confirmed CURRENTLY LIVE and for sale, never a search-result snippet alone — deal findings accumulate misses toward Stale/Gone on every 2-hourly re-verification. END-TIME RULE: when a listing page shows an auction/listing end date or time, pass it as endsAt (ISO datetime) on saveMarketListing / saveScoutFind — a lot whose end time passes is expired automatically. OWNER-REPORTED ENDED RULE (mandatory): listings the owner has reported ended are filed Gone/Expired in the data and the server refuses their URLs — NEVER re-save, re-pin or resurrect those listings. the owner reported on Oct 9, 2026 that these three eBay listings have ENDED — Mew ex — Japanese 151 — Japanese SV2a — Pokemon Card 151 #205, PSA 10, asking $717.45; Southern Islands — Mid Grades (PSA 8 / 9), Not the PSA 10 Prints, PSA 9, asking $1,175; Lugia-Holo — Japanese — Neo #249, PSA 9, asking $1,021.77. They are filed Gone/Expired in the data and the server refuses their URLs — NEVER re-save, re-pin or resurrect those listings. OCT 10 BLANKET RULE (mandatory): the owner reported on the morning of Oct 10, 2026 that ALL scout listings on file had ended — every finding/listing stored before that report is filed Gone/Expired with an owner-reported reason and is terminal the same way; NEVER re-save, re-pin or resurrect any of them. Only a listing genuinely first found after that report may be posted to the Terminal, and only one with fresh positive live proof may be PINNED as a deal. Finish by calling saveSweepResults once per scout with your ADDITIONAL deep-hunt counts (candidatesSeen = listing pages you actually examined, findsCount, tier1Count, tier2Count, sourcesChecked, one-line note). COUNTING RULE (Oct 13, 2026): a find counts ONLY when it actually posts — pass postedDealIds with the deal ids saveScoutFind returned for the finds that posted as live deals. saveScoutFind returning pinned=false for a Tier-1-priced find means it was filed as Stale — unverified (NOT posted as a deal); a refused or Gone filing posts nothing either. The server verifies postedDealIds against the Ledger and discards any reported find with no matching posted row, so report finds from your save results, never from your search notes. Report 0 honestly when you find nothing — never invent a deal, price, seller, ships-from, or sales volume. SCOUT SETUP (owner configuration — honor it): " + (scoutConfigLines || "all scouts on defaults (active, all focus groups, no ceilings)") + " An INACTIVE scout's targets must not be hunted at all.",
+          "Run a deep scout hunt for this demo dashboard: open live listing pages for watchlist and owned cards, save each through saveMarketListing with its verbatim URL, and report counts through saveSweepResults.",
           { expectsAction: "saveSweepResults", dedupeKey: `scout-deep-hunt-${bucket}` },
         );
         dispatchNote = res.ok ? ` Background deep hunt dispatched (task ${res.taskId.slice(0, 8)}…) — its counts merge into this sweep when it reports via saveSweepResults.` : ` Background deep hunt FAILED to dispatch: ${res.error} — the inline hunt above is the complete result for this sweep.`;
@@ -4878,8 +4846,7 @@ export const Actions = {
      this build's post-submit action so seeded/legacy findings already
      stored are cleaned before delivery, and it also runs inside every
      scoutSweep. Auctions are findings too once captured as listings —
-     a closed lot (e.g. the Fanatics Giratina sibling auction after its
-     Oct 11, 2026 close) flips to Gone here and its final hammer is then
+     a closed lot flips to Gone here and its final hammer is then
      captured by the daily refresh as a sold comp, never kept live. */
   verifyLiveness: defineAction({
     request: z.object({}),
