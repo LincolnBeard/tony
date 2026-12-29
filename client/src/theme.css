@@ -413,6 +413,9 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
   background: var(--bubble-bg); color: var(--text); border: 1px solid var(--border);
   box-shadow: 0 10px 24px var(--panel-shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
+/* Stacked at every width so the pair fits the page margin. */
+.roam-toggle { flex-direction: column; align-items: flex-end; flex-wrap: nowrap; transition: opacity .2s ease, visibility .2s; }
+.roam-toggle[data-covered="1"] { opacity: 0; visibility: hidden; }
 .roam-toggle button:hover { border-color: var(--accent-strong); }
 /* ——— Collection grade + call grid (owner fix, Oct 15, 2026 — THIRD
    report on this alignment): the grade chip is a FIXED-WIDTH BOX —
@@ -1255,4 +1258,33 @@ html[data-ui-theme="light"] .backdrop-scrim {
   .launcher-panel { background-color: var(--glass-strong-solid); }
   .quiet-panel, .slab, .town-readable { background-color: var(--glass-solid); }
   .mobile-tab-bar, .show-mode-fab { background-color: var(--glass-solid); }
+}
+
+/* ——— PHONE READABILITY + TOUCH ——— */
+@media (max-width: 767px) {
+  /* Every control in the page content is at least 44px tall. */
+  main :is(button, select, summary, input):not([type="checkbox"]):not([type="radio"]):not(.hidden) { min-height: 44px; }
+  /* 16px stops iOS Safari zooming the page when a field is tapped. */
+  main :is(input, select, textarea) { font-size: 16px; }
+  .roam-toggle button { min-height: 44px; }
+  .tap-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .tap-link input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+  /* Watch cards: the name takes its own line, controls sit below it. */
+  .watch-head { flex-wrap: wrap; justify-content: flex-start; }
+  .watch-head > p { flex: 1 0 100%; }
+  /* The bar and camera button sit over moving content, so they are
+     near-solid: page text must not read through the tab labels. */
+  .mobile-tab-bar, .show-mode-fab { background: rgba(28, 23, 46, .96); }
+}
+@media (max-width: 639px) {
+  /* Collection rows: name and price on the first line, set and call on
+     the second. Names wrap instead of being cut off. */
+  .card-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; column-gap: 12px; row-gap: 4px; }
+  .card-row > :first-child { grid-column: 1; grid-row: 1 / 3; }
+  .card-row > .card-row-text { display: contents; }
+  .card-row-text > :first-child { grid-column: 2 / 4; grid-row: 1; }
+  .card-row-text > :last-child { grid-column: 2; grid-row: 2; }
+  .card-row > .grade-pill-grid { grid-column: 3 / 5; grid-row: 2; justify-self: end; }
+  .card-row > .card-row-price { grid-column: 4; grid-row: 1; width: auto; }
+  .card-row .truncate { white-space: normal; overflow: visible; }
 }

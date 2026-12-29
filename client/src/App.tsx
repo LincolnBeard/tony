@@ -800,6 +800,21 @@ const PERSONALITY: Record<string, { speed: number; pauseMs: [number, number] }> 
   gengar: { speed: 50, pauseMs: [900, 2400] },
   snorlax: { speed: 16, pauseMs: [4500, 9500] },
 };
+/* Everything a scout or its controls must stay clear of: content panels,
+   plus headings, text and controls that sit directly on the town. */
+const PANEL_SEL = ".slab, .town-readable, .glass-panel, .quiet-panel, .slab-fan";
+const DATA_SEL = `main :is(${PANEL_SEL}), main :is(h2, h3, p, a, button, input, select):not(:is(${PANEL_SEL}) *)`;
+function dataRects(): PanelRect[] {
+  const rects: PanelRect[] = [];
+  document.querySelectorAll(DATA_SEL).forEach(el => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return;
+    rects.push({ l: r.left - 5, t: r.top - 5, r: r.right + 5, b: r.bottom + 5 });
+  });
+  return rects;
+}
+const hitsRect = (rects: PanelRect[], x: number, y: number, w: number, h: number): boolean =>
+  rects.some(p => x < p.r && x + w > p.l && y < p.b && y + h > p.t);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 function firstSentence(s: string): string { const i = s.indexOf(". "); return i > 0 ? s.slice(0, i + 1) : s; }
 /* Parked spots (paused / reduced-motion): the scouts stand ON THE
@@ -925,13 +940,18 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
           el.style.bottom = "auto";
           el.style.left = `${Math.max(offL + 12, offL + visW - w - 14)}px`;
           el.style.top = `${Math.max(offT + 12, offT + visH - h - bottomGap)}px`;
+          /* The controls keep off the data too: they fade out while their
+             corner is covered by content and return in open town space. */
+          const box = el.getBoundingClientRect();
+          const covered = hitsRect(dataRects(), box.left, box.top, box.width, box.height);
+          el.dataset.covered = covered && !el.contains(document.activeElement) ? "1" : "0";
         }
       });
     };
     apply();
     const vv = window.visualViewport;
     window.addEventListener("resize", apply);
-    window.addEventListener("scroll", apply, { passive: true });
+    window.addEventListener("scroll", apply, { passive: true, capture: true }); // the page scrolls in an inner container
     if (vv) { vv.addEventListener("resize", apply); vv.addEventListener("scroll", apply); }
     /* CONTINUOUS clamp (Oct 15, 2026 — third report): the one-shot /
        event-only passes above still missed the owner's panel,
@@ -949,7 +969,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
       window.clearInterval(heartbeat);
       if (ro) ro.disconnect();
       window.removeEventListener("resize", apply);
-      window.removeEventListener("scroll", apply);
+      window.removeEventListener("scroll", apply, { capture: true });
       if (vv) { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); }
     };
   }, [mode, suppressed]);
@@ -976,13 +996,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
     let lastPanelScan = 0;
 
     const scanPanels = () => {
-      const rects: PanelRect[] = [];
-      document.querySelectorAll("main .slab, main .town-readable, main .glass-panel, main .quiet-panel, main .slab-fan").forEach(el => {
-        const r = el.getBoundingClientRect();
-        if (r.width < 8 || r.height < 8) return;
-        rects.push({ l: r.left - 5, t: r.top - 5, r: r.right + 5, b: r.bottom + 5 });
-      });
-      panelsRef.current = rects;
+      panelsRef.current = dataRects();
       /* Roam zone: the viewport's ground band by default (feet
          above the mobile capsule / FAB line); when the bottom
          reveal is on screen, the zone opens up to the reveal's
@@ -1000,7 +1014,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
       zoneRef.current = { top, bottom };
     };
     const boxHitsPanel = (x: number, y: number, w: number, h: number): boolean =>
-      panelsRef.current.some(p => x < p.r && x + w > p.l && y < p.b && y + h > p.t);
+      hitsRect(panelsRef.current, x, y, w, h);
     const isFree = (x: number, y: number, W: number, H: number): boolean =>
       x >= -2 && y >= -2 && x + SPRITE_W <= W + 2 && y + SPRITE_H <= H + 2 && !boxHitsPanel(x, y, SPRITE_W, SPRITE_H);
     /* Rejection-sample a panel-free roam target INSIDE THE ROAM
@@ -1032,6 +1046,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
            of piling into the same free margin cell. */
         let crowded = false;
         for (const other of rigsRef.current.values()) {
+          if (other.mode === "hidden") continue; // out of sight takes no space (and a hidden scout must not block itself)
           if ((Math.abs(other.x - x) < 92 && Math.abs(other.y - y) < 68) || (Math.abs(other.tx - x) < 92 && Math.abs(other.ty - y) < 68)) { crowded = true; break; }
         }
         if (!crowded) return { x, y };
@@ -1089,9 +1104,10 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
              (clamped) box is panel-free. */
           const z = zoneRef.current;
           const zLo = Math.max(0, z.top), zHi = Math.max(zLo + 1, Math.min(H - SPRITE_H - 4, z.bottom - SPRITE_H));
-          let py = rand(zLo, zHi);
+          let py: number | null = null;
           for (let i = 0; i < 10; i++) { const cand = rand(zLo, zHi); if (!boxHitsPanel(Math.max(0, rig.x), cand, SPRITE_W, SPRITE_H)) { py = cand; break; } }
-          rig.y = py; rig.tx = rig.x; rig.ty = rig.y;
+          if (py == null) { rig.mode = "hidden"; rig.modeUntil = now + 3000; }
+          else { rig.y = py; rig.tx = rig.x; rig.ty = rig.y; }
         }
       }
 
@@ -1190,7 +1206,10 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
              space. (This branch only runs for roam/scurry/return modes;
              celebration and peek handle their own placement above.) */
           if (boxHitsPanel(rig.x, rig.y, SPRITE_W, SPRITE_H)) {
-            targetOpacity = Math.min(targetOpacity, 0.18);
+            targetOpacity = 0;
+            /* A panel that lands on a roaming scout would trap it (every
+               step is blocked), so it reappears in open space instead. */
+            if (rig.mode === "roam") { rig.mode = "hidden"; rig.modeUntil = now + 600; rig.goneUntil = 0; }
           }
           /* Ground law (Oct 13): a ROAMING sprite found above the
              roam zone (e.g. after a layout shift) fades out until it
@@ -1269,6 +1288,33 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
     return () => cancelAnimationFrame(raf);
   }, [roaming, scouts]);
 
+  /* Parked scouts (paused / reduced motion) stand still, so content can
+     scroll underneath them: fade out any scout that would cover it. */
+  useEffect(() => {
+    if (roaming || mode === "hidden" || suppressed) return;
+    let raf = 0;
+    const apply = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const rects = dataRects();
+        for (const el of walkerRefs.current.values()) {
+          const r = el.getBoundingClientRect();
+          el.style.opacity = hitsRect(rects, r.left - 4, r.top, r.width + 8, r.height + 20) ? "0" : "0.92";
+        }
+      });
+    };
+    apply();
+    window.addEventListener("scroll", apply, { passive: true, capture: true }); // the page scrolls in an inner container
+    window.addEventListener("resize", apply);
+    const heartbeat = window.setInterval(apply, 1000);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearInterval(heartbeat);
+      window.removeEventListener("scroll", apply, { capture: true });
+      window.removeEventListener("resize", apply);
+    };
+  }, [roaming, mode, suppressed, scouts]);
+
   if (scouts.length === 0) return null;
   const parked = !roaming;
 
@@ -1284,7 +1330,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
             return (
               <div key={s.scoutId} className="scout-walker" data-personality={s.scoutId === "pikachu" ? "dart" : s.scoutId === "gengar" ? "drift" : s.scoutId === "snorlax" ? "nap" : "trot"} data-celebrate="0" data-bubble="0"
                 ref={el => { if (el) walkerRefs.current.set(s.scoutId, el); else walkerRefs.current.delete(s.scoutId); }}
-                style={parked ? { transform: `translate(0px, 0px)`, left: park.left, top: "auto", bottom: PARK_BOTTOM, opacity: 0.92 } : { transform: "translate(20px, 120px)", opacity: 0, transition: "opacity 0.5s ease" }}>
+                style={parked ? { transform: `translate(0px, 0px)`, left: park.left, top: "auto", bottom: PARK_BOTTOM, opacity: 0, transition: "opacity 0.3s ease" } : { transform: "translate(20px, 120px)", opacity: 0, transition: "opacity 0.5s ease" }}>
                 {/* Bubble visibility is driven by the roam loop via
                     data-bubble: free town space, pin celebration, or edge
                     peek only — never over data. Parked scouts don't bubble
@@ -1307,7 +1353,7 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
                     <span className="scout-shadow" aria-hidden />
                   </div>
                 </div>
-                <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: "rgba(10,20,10,0.55)", color: color }}>{s.name}</span>
+                <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: "rgba(10,20,10,0.55)", color: s.scoutId === "rocket" ? "#ff8a7d" : color }}>{s.name}</span>
               </div>
             );
           })}
@@ -1318,8 +1364,8 @@ function FreeRoamingScouts({ scouts, pinnedByScout, sightingByScout, suppressed 
         {mode === "hidden"
           ? <button aria-label="Show roaming scouts" onClick={() => setMode("roam")}>🐾 Show scouts</button>
           : <>
-              <button aria-label={mode === "roam" ? "Pause roaming scouts" : "Resume roaming scouts"} onClick={() => setMode(mode === "roam" ? "paused" : "roam")}>{mode === "roam" ? "⏸ Pause scouts" : "▶ Resume scouts"}</button>
-              <button aria-label="Hide roaming scouts" onClick={() => setMode("hidden")}>Hide scouts</button>
+              <button aria-label={mode === "roam" ? "Pause roaming scouts" : "Resume roaming scouts"} onClick={() => setMode(mode === "roam" ? "paused" : "roam")}>{mode === "roam" ? "Pause" : "Resume"}</button>
+              <button aria-label="Hide roaming scouts" onClick={() => setMode("hidden")}>Hide</button>
             </>}
       </div>
       )}
@@ -1578,7 +1624,7 @@ function HoloSlab({ card, reduced }: { card: Card; reduced: boolean }) {
 type V2 = Portfolio["v2"];
 type ExitDraft = V2["exits"][number];
 function Sparkline({ values, width = 64, height = 20 }: { values: number[]; width?: number; height?: number }) {
-  if (values.length === 0) return <span className="text-[11px]" style={{ color: "var(--faint)" }}>no series</span>;
+  if (values.length === 0) return <span className="text-[11px]" style={{ color: "var(--dim)" }}>no series</span>;
   if (values.length === 1) return <svg width={width} height={height} aria-hidden><circle cx={width / 2} cy={height / 2} r="3" fill="var(--accent)" /></svg>;
   const min = Math.min(...values); const max = Math.max(...values); const range = max - min || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * (width - 4) + 2},${height - 3 - ((v - min) / range) * (height - 6)}`).join(" ");
@@ -1676,7 +1722,7 @@ function ExitDraftCard({ draft, onUpdate, onDelete }: { draft: ExitDraft; onUpda
         {confirmingDelete ? (
           <>
             <span className="text-sm font-semibold" style={{ color: "var(--sell)" }}>Delete this draft?</span>
-            <button onClick={() => onDelete({ id: draft.id })} aria-label={`Confirm delete of the ${draft.cardName} exit draft`} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--sell)", color: "#ffffff" }}>Delete</button>
+            <button onClick={() => onDelete({ id: draft.id })} aria-label={`Confirm delete of the ${draft.cardName} exit draft`} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--sell)", color: "var(--ink-on-fill)" }}>Delete</button>
             <button onClick={() => setConfirmingDelete(false)} aria-label={`Cancel deleting the ${draft.cardName} exit draft`} className="touch-target rounded-full px-4 py-2 text-sm font-bold border" style={{ borderColor: "var(--border)", color: "var(--dim)" }}>Cancel</button>
           </>
         ) : (
@@ -1834,7 +1880,7 @@ function WatchManageControls({ w, busy, onSaveMaxBuy, onRemove }: { w: WatchItem
       {confirming && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Confirm removal of ${w.name}`}>
           <p className="text-xs font-semibold" style={{ color: "var(--dim)" }}>Remove this target? It leaves the page and its scout stops hunting it. The record is kept — nothing is hard-deleted.</p>
-          <button onClick={() => onRemove(w.id)} disabled={busy} aria-label={`Confirm removal of ${w.name}`} className="touch-target rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50" style={{ background: "var(--sell)", color: "#fff" }}>Yes, remove</button>
+          <button onClick={() => onRemove(w.id)} disabled={busy} aria-label={`Confirm removal of ${w.name}`} className="touch-target rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50" style={{ background: "var(--sell)", color: "var(--ink-on-fill)" }}>Yes, remove</button>
           <button onClick={() => setConfirming(false)} disabled={busy} aria-label="Cancel removal" className="touch-target rounded-full px-4 py-2 text-xs font-bold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
         </div>
       )}
@@ -1898,8 +1944,8 @@ function CardDispositionBlock({ card, busy, onSubmit }: { card: Card; busy: bool
       {open && (
         <form className="mt-3 grid gap-2" onSubmit={e => { e.preventDefault(); onSubmit({ cert: card.cert, disposition: mode, salePriceUsd: mode === "sold" && price.trim() ? Number(price) : undefined, date: date || undefined, note: note.trim() || undefined }); }}>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Disposition type">
-            <button type="button" role="radio" aria-checked={mode === "sold"} onClick={() => setMode("sold")} className="touch-target rounded-full px-4 py-2 text-sm font-bold border" style={mode === "sold" ? { background: "var(--sell)", color: "#fff", borderColor: "var(--sell)" } : { borderColor: "var(--hairline)", color: "var(--dim)" }}>Sold</button>
-            <button type="button" role="radio" aria-checked={mode === "traded"} onClick={() => setMode("traded")} className="touch-target rounded-full px-4 py-2 text-sm font-bold border" style={mode === "traded" ? { background: "var(--sell)", color: "#fff", borderColor: "var(--sell)" } : { borderColor: "var(--hairline)", color: "var(--dim)" }}>Traded away</button>
+            <button type="button" role="radio" aria-checked={mode === "sold"} onClick={() => setMode("sold")} className="touch-target rounded-full px-4 py-2 text-sm font-bold border" style={mode === "sold" ? { background: "var(--sell)", color: "var(--ink-on-fill)", borderColor: "var(--sell)" } : { borderColor: "var(--hairline)", color: "var(--dim)" }}>Sold</button>
+            <button type="button" role="radio" aria-checked={mode === "traded"} onClick={() => setMode("traded")} className="touch-target rounded-full px-4 py-2 text-sm font-bold border" style={mode === "traded" ? { background: "var(--sell)", color: "var(--ink-on-fill)", borderColor: "var(--sell)" } : { borderColor: "var(--hairline)", color: "var(--dim)" }}>Traded away</button>
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             {mode === "sold" && <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Sale price (USD)
@@ -1910,7 +1956,7 @@ function CardDispositionBlock({ card, busy, onSubmit }: { card: Card; busy: bool
               <input aria-label="Disposition note" value={note} onChange={e => setNote(e.target.value)} placeholder={mode === "traded" ? "e.g. Traded for … + cash" : "e.g. eBay sale"} className={inputCls} style={inputStyle} /></label>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy} aria-label={`Confirm marking ${card.name} as ${mode}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold disabled:opacity-50" style={{ background: "var(--sell)", color: "#fff" }}>Confirm — move to Previously Owned</button>
+            <button type="submit" disabled={busy} aria-label={`Confirm marking ${card.name} as ${mode}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold disabled:opacity-50" style={{ background: "var(--sell)", color: "var(--ink-on-fill)" }}>Confirm — move to Previously Owned</button>
             <button type="button" onClick={() => setOpen(false)} disabled={busy} aria-label="Cancel disposition" className="touch-target rounded-full px-4 py-2 text-sm font-bold border disabled:opacity-50" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
           </div>
         </form>
@@ -2184,11 +2230,11 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
           pill box), the fixed 144px trend slot, value right. */}
       <div className="mt-3 quiet-panel overflow-hidden">
         {visible.map((c, idx) => (
-          <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-label={`Open raw detail page for ${c.name} — ${c.printing}, estimated ${fmt(c.estValueUsd)} per copy`} className="zebra-row w-full text-left px-4 py-3 flex items-center gap-3 slab-hover" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: idx % 2 === 1 ? "var(--row-zebra)" : "transparent" }}>
+          <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-label={`Open raw detail page for ${c.name} — ${c.printing}, estimated ${fmt(c.estValueUsd)} per copy`} className="card-row zebra-row w-full text-left px-4 py-3 flex items-center gap-3 slab-hover" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: idx % 2 === 1 ? "var(--row-zebra)" : "transparent" }}>
             <span className="shrink-0 rounded overflow-hidden flex items-center justify-center" style={{ width: 30, height: 41, border: "1px solid var(--hairline)", background: "var(--surface-alt)" }}>
               {c.imageUrl && <img src={c.imageUrl} alt="" loading="lazy" onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} style={{ width: 30, height: 41, objectFit: "cover" }} />}
             </span>
-            <span className="flex-1 min-w-0">
+            <span className="card-row-text flex-1 min-w-0">
               <span className="font-semibold flex items-center gap-1.5 min-w-0"><span className="truncate">{c.name}</span>
                 {c.quantity > 1 && <span className="num text-xs font-bold px-1.5 py-0.5 rounded shrink-0" style={{ background: "var(--surface-alt)", color: "var(--dim)" }}>×{c.quantity}</span>}
               </span>
@@ -2199,7 +2245,7 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
               <span title={c.advisorCall} className="call-pill-box whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: callColor(c.advisorCall), color: "var(--ink-on-fill)" }}>{pillCall(c.advisorCall)}</span>
             </span>
             <span className="hidden md:flex items-center gap-2 shrink-0 w-[144px] justify-end"><span className="num text-xs" style={{ color: "var(--dim)" }}>{c.quantity > 1 ? `${fmt(c.estValueUsd)} ea` : ""}</span></span>
-            <span className="num font-bold w-20 text-right">{fmt(c.lineValueUsd)}</span>
+            <span className="card-row-price num font-bold w-20 text-right">{fmt(c.lineValueUsd)}</span>
           </button>
         ))}
         {visible.length === 0 && <p className="text-sm py-8 text-center" style={{ color: "var(--dim)" }}>No raw cards match those controls.</p>}
@@ -3218,11 +3264,11 @@ export function App() {
     }
     return { lead, maxBuy, reference, sourceType };
   };
-  const renderWatchFields = (w: WatchItem, tone: "default" | "light" = "default") => {
+  const renderWatchFields = (w: WatchItem, tone: "default" | "onFill" = "default") => {
     const f = watchFields(w);
-    const cLead = tone === "light" ? "#fff" : "var(--dim)";
-    const cLabel = tone === "light" ? "rgba(255,255,255,0.78)" : "var(--faint)";
-    const cVal = tone === "light" ? "#fff" : "var(--text)";
+    const cLead = tone === "onFill" ? "var(--ink-on-fill)" : "var(--dim)";
+    const cLabel = tone === "onFill" ? "var(--ink-on-fill)" : "var(--faint)";
+    const cVal = tone === "onFill" ? "var(--ink-on-fill)" : "var(--text)";
     return (
       <>
         {f.lead && <p className="mt-1.5 text-sm leading-snug" style={{ color: cLead }}>{f.lead}</p>}
@@ -3232,7 +3278,7 @@ export function App() {
             {f.reference && <div><p className="text-[10px] font-bold tracking-widest" style={{ color: cLabel }}>REFERENCE{f.sourceType ? ` · ${f.sourceType.toUpperCase()}` : ""}</p><p className="num text-sm font-semibold" style={{ color: cVal }}>{f.reference}</p></div>}
           </div>
         )}
-        <p className="mt-2 text-sm leading-relaxed" style={tone === "light" ? { color: "#fff" } : undefined}><strong>Rule:</strong><br />{w.actionRule}</p>
+        <p className="mt-2 text-sm leading-relaxed" style={tone === "onFill" ? { color: "var(--ink-on-fill)" } : undefined}><strong>Rule:</strong><br />{w.actionRule}</p>
       </>
     );
   };
@@ -3245,7 +3291,7 @@ export function App() {
     const link = watchSearchLink(w, scout);
     return (
       <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
-        <div className="flex items-start justify-between gap-3">
+        <div className="watch-head flex items-start justify-between gap-3">
           <p className="font-semibold leading-snug"><span className="num mr-1.5" style={{ color: "var(--accent-ink)" }}>{i + 1}.</span>{w.name}</p>
           <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
             <option>Watching</option><option>Bought</option><option>Pass</option>
@@ -3262,7 +3308,7 @@ export function App() {
             : <span className="text-[11px] font-semibold" style={{ color: "var(--accent-ink)" }}>Awaiting first refresh — no price set yet{w.status !== "Watching" ? ` · Status: ${w.status}` : ""}</span>}
         </div>
         <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <a href={link.url} target="_blank" rel="noreferrer" aria-label={`${link.label} — ${w.name}`} className="text-xs font-bold underline" style={{ color: "var(--accent-ink)" }}>{link.label}</a>
+          <a href={link.url} target="_blank" rel="noreferrer" aria-label={`${link.label} — ${w.name}`} className="tap-link text-xs font-bold underline" style={{ color: "var(--accent-ink)" }}>{link.label}</a>
           <span className="text-[11px]" style={{ color: "var(--faint)" }}>Live {link.marketplace} search page — current asks, not sold comps. Verify against comps before buying.</span>
         </p>
       </div>
@@ -3828,10 +3874,10 @@ export function App() {
                   never collides with the chart. */}
               <div className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-1 max-w-xl">
                 <details className="max-w-xl">
-                  <summary aria-label="How values work — expand for the full explanation of official values" className="touch-target cursor-pointer inline-flex items-center text-sm font-bold underline underline-offset-2" style={{ color: "var(--accent-ink)", minHeight: 36 }}>How values work</summary>
+                  <summary aria-label="How values work — expand for the full explanation of official values" className="touch-target cursor-pointer inline-flex items-center text-sm font-bold underline underline-offset-2" style={{ color: "var(--accent-ink)" }}>How values work</summary>
                   <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>Official portfolio value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> of {data.totals.activeCount}. Each value is the latest checked sample price; a card with no check sits at its vault estimate, labelled unverified. Live, values follow verified sold comps.</p>
                 </details>
-                <button onClick={() => refresh.mutate()} disabled={refresh.isPending} aria-live="polite" className="touch-target shrink-0 inline-flex items-center px-1 py-1 text-sm font-bold underline underline-offset-2 disabled:opacity-50" style={{ color: "var(--accent-ink)", minHeight: 36, minWidth: 168 }}>{refresh.isPending ? "Checking…" : refresh.isError ? "Couldn’t connect" : refresh.isSuccess ? "Demo: prices are fixed" : "↻ Re-check prices"}</button>
+                <button onClick={() => refresh.mutate()} disabled={refresh.isPending} aria-live="polite" className="touch-target shrink-0 inline-flex items-center px-1 py-1 text-sm font-bold underline underline-offset-2 disabled:opacity-50" style={{ color: "var(--accent-ink)", minWidth: 168 }}>{refresh.isPending ? "Checking…" : refresh.isError ? "Couldn’t connect" : refresh.isSuccess ? "Demo: prices are fixed" : "↻ Re-check prices"}</button>
               </div>
               {/* Cost summary line (Remedies pass 1 — audit remedy
                   P0-3): renders ONLY when at least one card carries a
@@ -4269,7 +4315,7 @@ export function App() {
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {[...active].filter(c => c.effectiveUsd != null).sort((a, b) => (b.effectiveUsd ?? 0) - (a.effectiveUsd ?? 0)).map(c => {
                     const ch = cardSaleChange(c.cert);
-                    const bg = ch == null ? "rgba(140,140,140,0.35)" : ch >= 0 ? `rgba(63,182,143,${Math.min(0.75, 0.25 + Math.abs(ch) / 60)})` : `rgba(224,90,58,${Math.min(0.75, 0.25 + Math.abs(ch) / 60)})`;
+                    const bg = ch == null ? "var(--surface-alt)" : ch >= 0 ? `rgba(63,182,143,${Math.min(0.75, 0.25 + Math.abs(ch) / 60)})` : `rgba(224,90,58,${Math.min(0.75, 0.25 + Math.abs(ch) / 60)})`;
                     return (
                       <button key={c.cert} onClick={() => openCardDetail(c.cert)} aria-label={`Open ${c.name} from heatmap — value ${fmt(c.effectiveUsd)}`} className="touch-target rounded-xl px-3 py-2 text-left" style={{ background: bg, flexGrow: Math.max(2.5, Math.sqrt(c.effectiveUsd ?? 0)), flexBasis: 0, minWidth: 104, border: "1px solid rgba(0,0,0,0.35)" }}>
                         <span className="block text-xs font-bold leading-tight">{c.name}</span>
@@ -4419,7 +4465,7 @@ export function App() {
                             <p className="font-semibold leading-snug">{item.name} <span className="font-normal" style={{ color: "var(--dim)" }}>· {item.gradeLabel}</span></p>
                             <p className="mt-1">NPC ask <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: "rgba(217,164,65,0.2)", color: "var(--accent-ink)" }}>SIMULATED</span>: <strong className="num">{fmt(npcAsk)}</strong></p>
                             <p className="text-xs" style={{ color: "var(--dim)" }}>Real market: <strong className="num" style={{ color: "var(--text)" }}>{fmt(item.marketUsd)}</strong> ({item.marketSource}) · <strong style={{ color: vsMkt <= -8 ? "var(--hold)" : vsMkt >= 10 ? "var(--sell)" : "var(--dim)" }}>{vsMkt <= -8 ? `▼ ${Math.abs(vsMkt)}% UNDER — opportunity pattern` : vsMkt >= 10 ? `▲ ${vsMkt}% OVER — rip-off pattern` : `${vsMkt >= 0 ? "+" : ""}${vsMkt}% vs market — fair-ish`}</strong></p>
-                            <a href={`https://www.ebay.com/sch/i.html?_nkw=${q}`} target="_blank" rel="noreferrer" aria-label={`Search real listings for ${item.name} on eBay`} className="touch-target inline-flex items-center mt-1 text-xs font-bold underline" style={{ color: "var(--accent-ink)", minHeight: 36 }}>Find the real thing on eBay ↗</a>
+                            <a href={`https://www.ebay.com/sch/i.html?_nkw=${q}`} target="_blank" rel="noreferrer" aria-label={`Search real listings for ${item.name} on eBay`} className="touch-target inline-flex items-center mt-1 text-xs font-bold underline" style={{ color: "var(--accent-ink)" }}>Find the real thing on eBay ↗</a>
                           </div>
                         );
                       })}
@@ -4646,7 +4692,7 @@ export function App() {
               </select>
             </label>
           </div>
-          <label className="mt-3 inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">
+          <label className="tap-link mt-3 inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">
             <input type="checkbox" aria-label="Hide low volume cards with thin comps" checked={termHideLowVol} onChange={e => setTermHideLowVol(e.target.checked)} className="w-4 h-4" />
             Hide low volume — cards with fewer than 3 sales in 30 days (thin comps)
           </label>
@@ -4880,7 +4926,7 @@ export function App() {
               const scout = w.scoutId ? scoutById.get(w.scoutId) : undefined;
               return (
                 <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="watch-head flex items-start justify-between gap-3">
                     <p className="font-semibold leading-snug"><span className="num mr-1.5" style={{ color: "var(--accent-ink)" }}>{i + 1}.</span>{w.name}</p>
                     <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                       <option>Watching</option><option>Bought</option><option>Pass</option>
@@ -4896,7 +4942,7 @@ export function App() {
                   </div>
                   {(() => { const link = watchSearchLink(w, scout); return (
                     <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <a href={link.url} target="_blank" rel="noreferrer" aria-label={`${link.label} — ${w.name}`} className="text-xs font-bold underline" style={{ color: "var(--accent-ink)" }}>{link.label}</a>
+                      <a href={link.url} target="_blank" rel="noreferrer" aria-label={`${link.label} — ${w.name}`} className="tap-link text-xs font-bold underline" style={{ color: "var(--accent-ink)" }}>{link.label}</a>
                       <span className="text-[11px]" style={{ color: "var(--faint)" }}>Live {link.marketplace} search page — current asks, not sold comps. Verify against comps before buying.</span>
                     </p>
                   ); })()}
@@ -4917,7 +4963,7 @@ export function App() {
                   const scout = w.scoutId ? scoutById.get(w.scoutId) : undefined;
                   return (
                     <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="watch-head flex items-start justify-between gap-3">
                         <p className="font-semibold leading-snug"><span className="num mr-1.5" style={{ color: "var(--accent-ink)" }}>{i + 1}.</span>{w.name}</p>
                         <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                           <option>Watching</option><option>Bought</option><option>Pass</option>
@@ -4952,9 +4998,9 @@ export function App() {
           )}
 
           {warningItems.map(w => (
-            <div key={w.id} id={`watch-item-${w.id}`} className="mt-5 rounded-2xl p-4 sm:p-5" style={{ background: "var(--red)", color: "#fff", ...(flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : {}) }}>
+            <div key={w.id} id={`watch-item-${w.id}`} className="mt-5 rounded-2xl p-4 sm:p-5" style={{ background: "var(--red)", color: "var(--ink-on-fill)", ...(flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : {}) }}>
               <h3 className="font-display text-xl font-bold">{w.name}</h3>
-              {renderWatchFields(w, "light")}
+              {renderWatchFields(w, "onFill")}
             </div>
           ))}
 
@@ -4967,7 +5013,7 @@ export function App() {
                   {renderWatchFields(w)}
                   <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
                   <WatchManageControls w={w} busy={updateWatch.isPending || removeWatchMut.isPending} onSaveMaxBuy={(id, mb) => updateWatch.mutate({ id, maxBuyUsd: mb })} onRemove={(id) => removeWatchMut.mutate({ id })} />
-                  {(() => { const link = watchSearchLink(w); return <p className="mt-1.5"><a href={link.url} target="_blank" rel="noreferrer" aria-label={`See current eBay asks for ${w.name}`} className="text-xs font-bold underline" style={{ color: "var(--dim)" }}>See current asks on eBay ↗</a> <span className="text-[11px]" style={{ color: "var(--faint)" }}>— live search, to confirm it&apos;s still the top. Not a buy link.</span></p>; })()}
+                  {(() => { const link = watchSearchLink(w); return <p className="mt-1.5"><a href={link.url} target="_blank" rel="noreferrer" aria-label={`See current eBay asks for ${w.name}`} className="tap-link text-xs font-bold underline" style={{ color: "var(--dim)" }}>See current asks on eBay ↗</a> <span className="text-[11px]" style={{ color: "var(--faint)" }}>— live search, to confirm it&apos;s still the top. Not a buy link.</span></p>; })()}
                 </div>
               ))}
             </div>
@@ -5078,9 +5124,9 @@ export function App() {
 
           <div className="mt-3 quiet-panel overflow-hidden">
             {filtered.map((c, idx) => (
-              <button key={c.cert} onClick={() => openCardDetail(c.cert)} aria-label={`Open detail page for ${c.name} — ${c.grader} ${c.grade}, cert ${c.cert}`} className="zebra-row w-full text-left px-4 py-3 flex items-center gap-3 slab-hover" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: idx % 2 === 1 ? "var(--row-zebra)" : "transparent" }}>
+              <button key={c.cert} onClick={() => openCardDetail(c.cert)} aria-label={`Open detail page for ${c.name} — ${c.grader} ${c.grade}, cert ${c.cert}`} className="card-row zebra-row w-full text-left px-4 py-3 flex items-center gap-3 slab-hover" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: idx % 2 === 1 ? "var(--row-zebra)" : "transparent" }}>
                 {c.imageUrl && <img src={c.imageUrl} alt="" loading="lazy" onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} className="shrink-0 rounded" style={{ width: 30, height: 41, objectFit: "cover", border: "1px solid var(--hairline)" }} />}
-                <div className="flex-1 min-w-0">
+                <div className="card-row-text flex-1 min-w-0">
                   {/* Annotation pills REMOVED (owner, Oct 14): the
                       history-annotation chips that used to sit beside a
                       card's name are not page chrome. The data is
@@ -5112,7 +5158,7 @@ export function App() {
                     offset from the row's right edge — both grid edges now
                     run ruler-straight. */}
                 <span className="hidden md:flex items-center gap-2 shrink-0 w-[144px] justify-end"><Sparkline values={(salesByCert.get(c.cert) ?? []).filter(s => s.verified).map(s => s.price)} width={52} height={16} /><DeltaChip value={cardSaleChange(c.cert)} /></span>
-                <span className="num font-bold w-20 text-right">{fmt(c.effectiveUsd)}</span>
+                <span className="card-row-price num font-bold w-20 text-right">{fmt(c.effectiveUsd)}</span>
               </button>
             ))}
             {filtered.length === 0 && <p className="text-sm py-8 text-center" style={{ color: "var(--dim)" }}>No cards match those filters.</p>}
