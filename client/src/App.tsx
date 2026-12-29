@@ -82,7 +82,7 @@ function canonListingKey(url: string | null | undefined): string {
 
 function callColor(call: string) {
   if (call.includes("SELL")) return "var(--sell)";
-  if (call.includes("TRIM")) return "var(--trim)";
+  if (call.includes("TRIM") || call.includes("WATCH")) return "var(--trim)";
   return "var(--hold)";
 }
 
@@ -2432,6 +2432,21 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
   );
 }
 
+/* Charts over time use a real time axis, so a gap of weeks looks like
+   weeks. Dates are ISO days; tick labels closer than an eighth of the
+   range are dropped so they never collide. */
+const dayMs = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+function timeTicks(days: number[]): number[] {
+  const all = [...new Set(days)].sort((a, b) => a - b);
+  if (all.length < 3) return all;
+  const last = all[all.length - 1]!;
+  const gap = (last - all[0]!) / 5;
+  const out: number[] = [all[0]!];
+  for (const d of all.slice(1, -1)) if (d - out[out.length - 1]! >= gap && last - d >= gap) out.push(d);
+  return [...out, last];
+}
+
 export function App() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["portfolio"], queryFn: () => api.getPortfolio({}) });
@@ -3134,7 +3149,7 @@ export function App() {
     return { name, sub: ERA_SUB[name] ?? "", value: Math.round(value), count: cardsInEra.length, share: base > 0 ? Math.round((value / base) * 1000) / 10 : 0 };
   }), [active, base]);
 
-  const snapshotData = useMemo(() => (data?.snapshots ?? []).map(s => ({ date: s.snapshotDate, total: s.totalUsd, combined: s.combinedUsd })), [data]);
+  const snapshotData = useMemo(() => (data?.snapshots ?? []).map(s => ({ t: dayMs(s.snapshotDate), total: s.totalUsd, combined: s.combinedUsd })), [data]);
 
   /* ——— V2 computed ——— */
   const v2 = data?.v2;
@@ -3697,10 +3712,11 @@ export function App() {
                    single-point note below). ——— */}
             {(() => {
               const compSales = selectedSales.filter(isVerifiedCompSale).slice().sort((a, b) => a.saleDate.localeCompare(b.saleDate));
-              type ChartPoint = { label: string; price: number; sibling?: boolean; siblingCert?: string };
+              type ChartPoint = { t: number; label: string; price: number; sibling?: boolean; siblingCert?: string };
               const points: ChartPoint[] = compSales.map(sx => {
                 const sib = /sibling cert\s*(\d+)/i.exec(sx.description ?? "");
-                return sib ? { label: sx.saleDate, price: sx.price, sibling: true, siblingCert: sib[1] } : { label: sx.saleDate, price: sx.price };
+                const at = { t: dayMs(sx.saleDate), label: sx.saleDate, price: sx.price };
+                return sib ? { ...at, sibling: true, siblingCert: sib[1] } : at;
               });
               const siblingPoint = points.find(pt => pt.sibling);
               const enough = points.length >= 2;
@@ -3709,11 +3725,11 @@ export function App() {
                 if (cx == null || cy == null) return <g />;
                 if (payload?.sibling) return (
                   <g>
-                    <rect x={cx - 5} y={cy - 5} width={10} height={10} transform={`rotate(45 ${cx} ${cy})`} fill="#f2c14e" stroke="#0b0c0f" strokeWidth={2} />
+                    <rect x={cx - 5} y={cy - 5} width={10} height={10} transform={`rotate(45 ${cx} ${cy})`} fill="var(--gold)" />
                     <text x={cx} y={cy - 13} textAnchor="middle" fontSize={10} fill="var(--dim)">sibling cert</text>
                   </g>
                 );
-                return <circle cx={cx} cy={cy} r={4} fill="var(--accent)" stroke="#0b0c0f" strokeWidth={2} />;
+                return <circle cx={cx} cy={cy} r={4} fill="var(--accent)" />;
               };
               return (
                 <>
@@ -3725,10 +3741,10 @@ export function App() {
                         <ResponsiveContainer width="100%" height="100%">
                           <LineChart data={points} margin={{ top: 14, right: 12, bottom: 0, left: 4 }}>
                             <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
-                            <XAxis dataKey="label" tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} interval={0} angle={-18} textAnchor="end" height={44} />
+                            <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} ticks={timeTicks(points.map(x => x.t))} interval={0} tickFormatter={fmtDay} padding={{ left: 16, right: 16 }} tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
                             <YAxis domain={["auto", "auto"]} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "$" + v.toLocaleString()} width={56} />
-                            <Tooltip formatter={(v: any, _n: any, item: any) => [fmt(Number(v)) + (item?.payload?.sibling ? " · sibling cert" : ""), "Verified sale"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
-                            <Line type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2.5} dot={<CompDot />} />
+                            <Tooltip formatter={(v: any, _n: any, item: any) => [fmt(Number(v)) + (item?.payload?.sibling ? " · sibling cert" : ""), "Verified sale"]} labelFormatter={(v: any) => fmtDay(Number(v))} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
+                            <Line isAnimationActive={false} type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2.5} dot={<CompDot />} />
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
@@ -3829,8 +3845,8 @@ export function App() {
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-0 lg:items-start">
             <div className="min-w-0 lg:pr-8">
               <div className="mb-4 md:hidden"><DemoChip changes={demoChanges} onReset={resetDemo} /></div>
-              <p className="kicker" style={{ color: "var(--accent-ink)" }}>Comp-based official values{latestChecked ? ` · Latest check ${latestChecked}` : ""}</p>
-              <h1 className="num font-display text-[52px] leading-none font-bold mt-3 sm:text-7xl" style={{ letterSpacing: "-0.02em" }}>{fmt(base)}</h1>
+              <p className="kicker" style={{ color: "var(--accent-ink)" }}>Total collection value</p>
+              <h1 className="num font-display text-[52px] leading-none font-bold mt-3 sm:text-7xl" style={{ letterSpacing: "-0.02em" }}>{fmt(data.totals.combinedTotal)}</h1>
               {/* Gain/loss lives HERE now (Oct 9 redesign — moved out of
                   the top bar): the ▲/▼ signed % vs first snapshot sits
                   directly under the big portfolio value in this left
@@ -3842,29 +3858,26 @@ export function App() {
                 {/* Glass delta pill (glass-on-glass): a glass capsule
                     ON the hero glass carrying the signed gain/loss. */}
                 {delta30 != null
-                  ? <span className="glass-pill" role="img" aria-label={`${delta30 >= 0 ? "Gain" : "Loss"} ${delta30 >= 0 ? "+" : "−"}${Math.abs(delta30).toFixed(1)} percent vs first snapshot`}><span aria-hidden style={{ color: "var(--delta-ink)" }}>{delta30 >= 0 ? "▲ +" : "▼ −"}{Math.abs(delta30).toFixed(1)}%</span><span style={{ color: "var(--dim)", fontWeight: 600 }}>vs first snapshot</span></span>
-                  : <span className="text-sm" style={{ color: "var(--dim)" }}>vs first snapshot</span>}
-                <span className="text-[11px]" style={{ color: "var(--faint)" }}>Official values only</span>
+                  ? <span className="glass-pill" role="img" aria-label={`${delta30 >= 0 ? "Gain" : "Loss"} ${delta30 >= 0 ? "+" : "−"}${Math.abs(delta30).toFixed(1)} percent in graded value vs first snapshot`}><span aria-hidden style={{ color: "var(--delta-ink)" }}>{delta30 >= 0 ? "▲ +" : "▼ −"}{Math.abs(delta30).toFixed(1)}%</span><span style={{ color: "var(--dim)", fontWeight: 600 }}>graded since {fmtDay(snapshotData[0]!.t)}</span></span>
+                  : null}
+                <span className="text-[11px]" style={{ color: "var(--faint)" }}>Sample prices</span>
               </div>
               {/* Hero facelift (design pass, Oct 13): the policy prose
                   is now a ONE-LINE summary; the full explanation lives
                   behind the "How values work" disclosure (the codebase's
                   <details> pattern, collapsed by default). */}
-              <p className="mt-3 text-sm max-w-xl leading-relaxed" style={{ color: "var(--dim)" }}>Official value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> — sample prices, fixed for the demo.</p>
-              {/* ——— TOTAL COLLECTION VALUE (Oct 20, 2026) ———
-                     graded official + raw estimated, composed in the
-                     open: the graded figure above stays the graded
-                     official exactly as always; this block ADDS the
-                     raw binders beside it, labeled est. raw NM, and
-                     shows the sum as the collection total. */}
-              <div className="mt-4 max-w-xl rounded-2xl p-4" role="group" aria-label={`Total collection value ${fmt(data.totals.combinedTotal)} — graded official ${fmt(base)} plus raw estimated ${fmt(data.totals.rawEstTotal)}`} style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
-                <p className="kicker" style={{ color: "var(--faint)" }}>Total collection value</p>
-                <p className="num font-display text-4xl font-black mt-1.5">{fmt(data.totals.combinedTotal)}</p>
-                <div className="mt-2.5 grid gap-1.5 text-sm">
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span style={{ color: "var(--dim)" }}>Graded — comp-based official</span><strong className="num">{fmt(base)}</strong></p>
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span style={{ color: "var(--dim)" }}>Raw — est. raw NM ({data.rawTotals.totalCards} cards)</span><strong className="num">{fmt(data.totals.rawEstTotal)}</strong></p>
-                </div>
-              </div>
+              {/* One total leads; graded and raw are its two parts. */}
+              <dl className="mt-5 grid max-w-xl grid-cols-2 gap-px overflow-hidden rounded-xl" style={{ background: "var(--hairline)", border: "1px solid var(--hairline)" }}>
+                {[
+                  { k: "Graded", v: fmt(base), n: data.totals.activeCount, tip: "Comp-based official values" },
+                  { k: "Raw", v: fmt(data.totals.rawEstTotal), n: data.rawTotals.totalCards, tip: "Estimated, raw near mint" },
+                ].map(x => (
+                  <div key={x.k} className="p-4" title={x.tip} style={{ background: "var(--surface-2)" }}>
+                    <dt className="text-sm" style={{ color: "var(--dim)" }}>{x.k} · {x.n} cards</dt>
+                    <dd className="num text-xl font-bold mt-1">{x.v}</dd>
+                  </div>
+                ))}
+              </dl>
               {/* Links row (owner, Oct 13): "How values work" and
                   "↻ Re-check prices" sit side by side as quiet text
                   links under the summary — Re-check moved down from
@@ -3875,7 +3888,7 @@ export function App() {
               <div className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-1 max-w-xl">
                 <details className="max-w-xl">
                   <summary aria-label="How values work — expand for the full explanation of official values" className="touch-target cursor-pointer inline-flex items-center text-sm font-bold underline underline-offset-2" style={{ color: "var(--accent-ink)" }}>How values work</summary>
-                  <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>Official portfolio value across <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> of {data.totals.activeCount}. Each value is the latest checked sample price; a card with no check sits at its vault estimate, labelled unverified. Live, values follow verified sold comps.</p>
+                  <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>Graded covers <strong style={{ color: "var(--text)" }}>{data.totals.pricedCount} priced cards</strong> of {data.totals.activeCount}{latestChecked ? `, last checked ${latestChecked}` : ""}. Each value is the latest checked sample price; a card with no check sits at its vault estimate, labelled unverified. Raw is a near-mint estimate, not a verified comp.</p>
                 </details>
                 <button onClick={() => refresh.mutate()} disabled={refresh.isPending} aria-live="polite" className="touch-target shrink-0 inline-flex items-center px-1 py-1 text-sm font-bold underline underline-offset-2 disabled:opacity-50" style={{ color: "var(--accent-ink)", minWidth: 168 }}>{refresh.isPending ? "Checking…" : refresh.isError ? "Couldn’t connect" : refresh.isSuccess ? "Demo: prices are fixed" : "↻ Re-check prices"}</button>
               </div>
@@ -3900,20 +3913,25 @@ export function App() {
                   (phase 2, owner): it duplicated the hero total and
                   could show a stale snapshot value. The big total and
                   the chart tooltips carry the number. */}
-              <p className="font-display font-bold text-lg">Portfolio value over time</p>
-              <div className="mt-3 h-[190px] sm:h-[230px] lg:h-[210px]" role="img" aria-label={`Area chart of portfolio value over time, forward-tracked from the demo baseline of 20,300 dollars (sample data). Latest snapshot total: ${fmt(data.totals.officialTotal)} across ${data.totals.pricedCount} priced cards. A second line shows the combined collection total (graded plus raw estimated), recorded from October 20 2026 forward only. The caption beneath the chart states the verified baseline this series starts from.`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="font-display font-bold text-lg">Value over time</h2>
+                <p className="flex flex-wrap gap-x-4 text-sm" style={{ color: "var(--dim)" }}>
+                  <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />Graded</span>
+                  <span className="inline-flex items-center gap-1.5" title="Recorded from the first combined snapshot, never back-filled"><span aria-hidden className="h-2 w-2 rounded-full" style={{ background: "var(--gold)" }} />With raw</span>
+                </p>
+              </div>
+              <div className="mt-3 h-[190px] sm:h-[230px] lg:h-[210px]" role="img" aria-label={`Chart of sample value over time. Graded: ${data.snapshots.map(s => `${fmt(s.totalUsd)} on ${s.snapshotDate}`).join(", ")}. Graded plus raw: ${data.snapshots.filter(s => s.combinedUsd != null).map(s => `${fmt(s.combinedUsd)} on ${s.snapshotDate}`).join(", ") || "not recorded yet"}.`}>
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={snapshotData} margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
-                    <XAxis dataKey="date" tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
-                    <YAxis domain={[0, "dataMax + 2500"]} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "$" + Math.round(v / 1000) + "k"} width={48} />
-                    <Tooltip formatter={(v: any, name: any) => [fmt(Number(v)), name === "combined" ? "Combined — graded + raw est." : "Graded official"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
-                    <Area type="monotone" dataKey="total" stroke="var(--accent)" strokeWidth={2.5} fill="var(--accent)" fillOpacity={0.16} dot={{ r: 5, fill: "var(--accent)", stroke: "#0b0c0f", strokeWidth: 2 }} />
-                    <Area type="monotone" dataKey="combined" stroke="#f2c14e" strokeWidth={2} strokeDasharray="6 4" fill="#f2c14e" fillOpacity={0.08} connectNulls={false} dot={{ r: 4, fill: "#f2c14e", stroke: "#0b0c0f", strokeWidth: 2 }} />
+                    <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} ticks={timeTicks(snapshotData.map(x => x.t))} interval={0} tickFormatter={fmtDay} padding={{ left: 16, right: 16 }} tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
+                    <YAxis domain={[0, (m: number) => Math.ceil((m + 1000) / 5000) * 5000]} tickCount={6} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "$" + Math.round(v / 1000) + "k"} width={48} />
+                    <Tooltip formatter={(v: any, name: any) => [fmt(Number(v)), name === "combined" ? "Graded + raw est." : "Graded"]} labelFormatter={(v: any) => fmtDay(Number(v))} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
+                    <Area isAnimationActive={false} type="monotone" dataKey="total" stroke="var(--accent)" strokeWidth={2.5} fill="var(--accent)" fillOpacity={0.16} dot={{ r: 3.5, fill: "var(--accent)", fillOpacity: 1, strokeWidth: 0 }} />
+                    <Area isAnimationActive={false} type="monotone" dataKey="combined" stroke="var(--gold)" strokeWidth={2} fill="var(--gold)" fillOpacity={0.08} connectNulls={false} dot={{ r: 3.5, fill: "var(--gold)", fillOpacity: 1, strokeWidth: 0 }} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>{data.snapshots[0]?.note ?? ""} {snapshotData.length <= 1 ? "One snapshot so far — the line draws itself as refreshes accrue." : `${snapshotData.length} snapshots recorded.`} Gold dashed line: combined collection total (graded + raw est.) — recorded from Oct 20, 2026 forward, never backfilled.</p>
             </div>
           </div>
         </div>
@@ -4285,25 +4303,31 @@ export function App() {
           <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">Your market, benchmarked</h2>
           <div className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className="rounded-2xl p-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
-              <p className="font-display font-bold">Custom indices — base 100</p>
-              <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>Normalized at the first honest data point (Oct 8, 2026). Where back-data is thin the line starts today and accrues — no history fabricated.</p>
-              <div className="mt-3" style={{ height: 190 }} role="img" aria-label={`Line chart of custom indices, base 100 at October 8 2026. Current values: ${(v2?.indices ?? []).map(i => `${i.name} ${i.value.toFixed(1)}`).join(", ")}. The same values are listed in text beside the chart.`}>
+              <h3 className="font-display font-bold">Portfolio index</h3>
+              <p className="num text-3xl font-bold mt-1">{(v2?.indices[0]?.value ?? 100).toFixed(1)}</p>
+              <p className="text-sm" style={{ color: "var(--dim)" }}>First snapshot = 100</p>
+              <div className="mt-3" style={{ height: 190 }} role="img" aria-label={`Line chart of the portfolio index, base 100 at the first snapshot. Current value ${(v2?.indices[0]?.value ?? 100).toFixed(1)}. Category indices have no history yet.`}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={(v2?.indices[0]?.points ?? []).map(p => ({ date: p.date, portfolio: p.value }))} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+                  <LineChart data={(v2?.indices[0]?.points ?? []).map(p => ({ t: dayMs(p.date), portfolio: p.value }))} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
-                    <XAxis dataKey="date" tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
-                    <YAxis domain={[90, "dataMax + 5"]} tick={chartTick} axisLine={false} tickLine={false} width={40} />
-                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
-                    <Line type="monotone" dataKey="portfolio" name="Portfolio" stroke="var(--accent)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--accent)" }} />
+                    <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} ticks={timeTicks((v2?.indices[0]?.points ?? []).map(x => dayMs(x.date)))} interval={0} tickFormatter={fmtDay} padding={{ left: 16, right: 16 }} tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
+                    <YAxis domain={[90, (m: number) => Math.ceil((m + 1) / 5) * 5]} tickCount={5} tick={chartTick} axisLine={false} tickLine={false} width={40} />
+                    <Tooltip labelFormatter={(v: any) => fmtDay(Number(v))} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
+                    <Line isAnimationActive={false} type="monotone" dataKey="portfolio" name="Portfolio" stroke="var(--accent)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--accent)" }} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
               <div className="grid gap-1.5">
-                {(v2?.indices ?? []).map(ix => (
+                {(v2?.indices ?? []).slice(1).filter(ix => ix.points.length > 1).map(ix => (
                   <p key={ix.name} className="flex flex-wrap items-baseline gap-x-2 text-sm"><strong className="flex-1 min-w-[140px]">{ix.name}</strong><span className="num font-bold">{ix.value.toFixed(1)}</span><Sparkline values={ix.points.map(p => p.value)} /></p>
                 ))}
               </div>
-              <p className="text-[11px] mt-2 leading-relaxed" style={{ color: "var(--faint)" }}>{v2?.indices[0]?.note ?? ""}</p>
+              {(() => { const empty = (v2?.indices ?? []).slice(1).filter(ix => ix.points.length < 2).map(ix => ix.name.replace(/ Index$/, "")); return empty.length > 0 ? (
+                <div className="mt-3 pt-3 text-sm" style={{ borderTop: "1px solid var(--hairline)" }}>
+                  <p className="font-semibold">No history yet</p>
+                  <p className="mt-0.5" style={{ color: "var(--dim)" }}>{empty.join(" · ")}</p>
+                </div>
+              ) : null; })()}
             </div>
             <div className="rounded-2xl p-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
               <div className="flex flex-wrap items-center gap-2">
@@ -4761,9 +4785,9 @@ export function App() {
                   <BarChart data={eraData} margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
                     <XAxis dataKey="name" tick={chartTick} axisLine={{ stroke: "var(--border)" }} tickLine={false} interval={0} angle={-14} textAnchor="end" height={52} />
-                    <YAxis domain={[0, "dataMax + 1500"]} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "$" + Math.round(v / 1000) + "k"} width={48} />
+                    <YAxis domain={[0, (m: number) => Math.ceil((m + 500) / 5000) * 5000]} tickCount={4} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "$" + Math.round(v / 1000) + "k"} width={48} />
                     <Tooltip formatter={(v: any, _n: any, p: any) => [fmt(Number(v)) + ` · ${p?.payload?.count ?? 0} cards · ${p?.payload?.share ?? 0}% of portfolio`, "Era value"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
-                    <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                    <Bar isAnimationActive={false} dataKey="value" radius={[6, 6, 0, 0]}>
                       {eraData.map((e, i) => <Cell key={e.name} fill={i === 1 ? "var(--teal)" : "var(--accent)"} fillOpacity={e.value === 0 ? 0.25 : 0.9} />)}
                     </Bar>
                   </BarChart>
@@ -4785,7 +4809,7 @@ export function App() {
                     <XAxis type="number" domain={[0, 26]} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "+" + v + "%"} />
                     <YAxis type="category" dataKey="name" tick={{ ...chartTick, fontSize: 12 }} axisLine={false} tickLine={false} width={76} />
                     <Tooltip formatter={(v: any) => ["+" + Number(v).toFixed(1) + "% median (30d)", "Category move"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
-                    <Bar dataKey="move" radius={[0, 6, 6, 0]}>
+                    <Bar isAnimationActive={false} dataKey="move" radius={[0, 6, 6, 0]}>
                       {MOMENTUM_SERIES.map(m => <Cell key={m.name} fill="var(--teal)" fillOpacity={0.9} />)}
                     </Bar>
                   </BarChart>
