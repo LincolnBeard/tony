@@ -606,6 +606,64 @@ function useSheetDrag(panelRef: RefObject<HTMLDivElement | null>, open: boolean,
   }, [open, panelRef]);
 }
 
+/* Collection filters. Desktop shows every filter as its own select. Phones
+   get one even row, Filter beside Sort, with the filters in a bottom sheet
+   (a native modal dialog: focus, Esc and the page behind are handled). */
+type FilterOption = readonly [value: string, text: string];
+type FilterT = { label: string; value: string; set: (v: string) => void; options: readonly FilterOption[]; phoneOnly?: boolean };
+const pillStyle: CSSProperties = { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" };
+const selStyle: CSSProperties = { border: "1px solid var(--sel-edge)", background: "var(--sel-bg)", color: "var(--sel-ink)" };
+function FilterBar({ noun, filters, sort, shown, children }: { noun: string; filters: FilterT[]; sort: FilterT; shown: number; children?: ReactNode }) {
+  const phone = useIsMobileWidth();
+  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const close = () => dialogRef.current?.close();
+  const sheet = phone && open;
+  useSheetDrag(panelRef, sheet, close);
+  useEffect(() => {
+    if (!sheet) { setOpen(false); return; }
+    const d = dialogRef.current;
+    if (d && !d.open) d.showModal();
+    window.addEventListener("popstate", close); // Back must not leave the page behind it inert
+    return () => window.removeEventListener("popstate", close);
+  }, [sheet]);
+  const pick = (f: FilterT) => (
+    <select key={f.label} aria-label={f === sort ? `Sort ${noun}` : `Filter ${noun} by ${f.label.toLowerCase()}`} value={f.value} onChange={e => f.set(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={pillStyle}>
+      {f.options.map(([v, text]) => <option key={v} value={v}>{f.label}: {text}</option>)}
+    </select>
+  );
+  if (!phone) return <div className="mt-2 flex flex-wrap items-center gap-2">{filters.filter(f => !f.phoneOnly).map(pick)}{pick(sort)}{children}</div>;
+  const on = filters.filter(f => f.value !== f.options[0]![0]).length;
+  return (
+    <div className="filter-row">
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className="rounded-full text-sm font-medium" style={on > 0 ? selStyle : pillStyle}>Filter{on > 0 ? ` · ${on}` : ""}</button>
+      {pick(sort)}
+      {sheet && (
+        <dialog ref={dialogRef} className="sheet-dialog" aria-label={`Filter ${noun}`} onClose={() => setOpen(false)}>
+          <div className="launcher-scrim" aria-hidden="true" onClick={close} />
+          <div ref={panelRef} className="launcher-panel launcher-mobile filter-sheet">
+            <span className="sheet-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between" style={{ minHeight: 44 }}>
+              <h2 className="text-lg font-semibold">Filter</h2>
+              {on > 0 && <button type="button" className="launcher-close" onClick={() => filters.forEach(f => f.set(f.options[0]![0]))}>Clear</button>}
+            </div>
+            {filters.map(f => (
+              <div key={f.label} role="group" aria-label={f.label} className="mt-3">
+                <p className="text-sm font-medium" style={{ color: "var(--dim)" }}>{f.label}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {f.options.map(([v, text]) => <button key={v} type="button" aria-pressed={f.value === v} onClick={() => f.set(v)} className="filter-chip" style={f.value === v ? selStyle : pillStyle}>{text}</button>)}
+                </div>
+              </div>
+            ))}
+            <button type="button" onClick={close} className="filter-done">{shown === 0 ? "No matches" : `Show ${shown} card${shown === 1 ? "" : "s"}`}</button>
+          </div>
+        </dialog>
+      )}
+    </div>
+  );
+}
+
 /* One short message above the tab bar. It goes away by itself, but waits
    while it is hovered or focused. */
 type NoticeT = { text: string; failed?: boolean; undo?: () => void };
@@ -2407,13 +2465,16 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
           labeled-filter discipline as Graded. */}
       <div className="mt-4">
         <input aria-label="Search raw cards" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, set, section…" className="w-full rounded-full px-4 py-2 text-sm outline-none" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }} />
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <select aria-label="Filter raw cards by binder" value={binderFilter} onChange={e => setBinderFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Binder: All</option><option value="1">Binder: 1</option><option value="2">Binder: 2</option></select>
-          <select aria-label="Filter raw cards by advisor call" value={callFilter} onChange={e => setCallFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Call: All</option><option value="HOLD">Call: HOLD</option><option value="SELL">Call: SELL</option><option value="TRIM">Call: TRIM</option><option value="WATCH">Call: WATCH</option></select>
-          <select aria-label="Sort raw cards" value={sort} onChange={e => setSort(e.target.value as "value" | "valueAsc" | "name")} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="value">Sort: Value</option><option value="valueAsc">Sort: Low first</option><option value="name">Sort: Name A–Z</option></select>
+        <FilterBar noun="raw cards" shown={visible.length}
+          filters={[
+            { label: "Binder", value: binderFilter, set: setBinderFilter, options: [["All", "All"], ["1", "1"], ["2", "2"]] },
+            { label: "Call", value: callFilter, set: setCallFilter, options: [["All", "All"], ["HOLD", "Hold"], ["SELL", "Sell"], ["TRIM", "Trim"], ["WATCH", "Watch"]] },
+            { label: "Grade candidates", value: candidatesOnly ? "20" : "All", set: v => setCandidatesOnly(v === "20"), options: [["All", "All"], ["20", "$20 and up"]], phoneOnly: true },
+          ]}
+          sort={{ label: "Sort", value: sort, set: v => setSort(v as typeof sort), options: [["value", "Value"], ["valueAsc", "Low first"], ["name", "Name A–Z"]] }}>
           <button type="button" aria-pressed={candidatesOnly} aria-label="Grade candidates lens — only raw cards worth at least 20 dollars per copy" onClick={() => setCandidatesOnly(!candidatesOnly)} className="touch-target rounded-full px-4 py-2 text-sm font-semibold" style={candidatesOnly ? { background: "var(--sel-bg)", color: "var(--sel-ink)", border: "1px solid var(--sel-edge)" } : { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>Grade candidates ≥ $20{totals.candidatesCount > 0 ? ` (${totals.candidatesCount})` : ""}</button>
           <span className="text-sm" style={{ color: "var(--dim)" }}>{visible.length} of {counted.length} rows shown</span>
-        </div>
+        </FilterBar>
       </div>
 
       {/* ONE FLAT LIST — the graded row component geometry, verbatim:
@@ -5309,25 +5370,20 @@ export function App() {
               starts directly with the collection content (filter bar
               + rows, unchanged; no replacement text). */}
           
-          {/* Filter bar (owner, Oct 13): SEARCH ON ITS OWN LINE
-              (full width, alone); the filter selects + Sort on the
-              row beneath. EVERY control names its dimension in the
-              Sort control's format — "Grader: All", "Era: All",
-              "Call: All" — the dimension label is part of every
-              option's text so it never disappears; option VALUES
-              are unchanged, so behavior/defaults are identical. */}
+          {/* Search on its own line; filters and sort beneath (FilterBar). */}
           {collectionMode === "raw" ? (
             <RawCollectionView cards={data.rawCards} totals={data.rawTotals} search={rawSearch} setSearch={setRawSearch} sort={rawSort} setSort={setRawSort} candidatesOnly={rawCandidatesOnly} setCandidatesOnly={setRawCandidatesOnly} binderFilter={rawBinderFilter} setBinderFilter={setRawBinderFilter} callFilter={rawCallFilter} setCallFilter={setRawCallFilter}
               onOpen={(id) => openRawDetail(id)} />
           ) : (<>
           <div>
             <input aria-label="Search cards" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, set, cert…" className="w-full rounded-full px-4 py-2 text-sm outline-none" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }} />
-            <div className="mt-2 flex flex-wrap gap-2">
-              <select aria-label="Filter by grader" value={graderFilter} onChange={e => setGraderFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Grader: All</option><option value="PSA">Grader: PSA</option><option value="CGC">Grader: CGC</option></select>
-              <select aria-label="Filter by era" value={eraFilter} onChange={e => setEraFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Era: All</option><option value="Vintage">Era: Vintage</option><option value="Modern">Era: Modern</option></select>
-              <select aria-label="Filter by advisor call" value={callFilter} onChange={e => setCallFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Call: All</option><option value="HOLD">Call: HOLD</option><option value="SELL">Call: SELL</option><option value="TRIM">Call: TRIM</option></select>
-              <select aria-label="Sort cards" value={sortKey} onChange={e => setSortKey(e.target.value as "value" | "year" | "grade" | "name")} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="value">Sort: Value</option><option value="year">Sort: Year</option><option value="grade">Sort: Grade</option><option value="name">Sort: Name A–Z</option></select>
-            </div>
+            <FilterBar noun="cards" shown={filtered.length}
+              filters={[
+                { label: "Grader", value: graderFilter, set: setGraderFilter, options: [["All", "All"], ["PSA", "PSA"], ["CGC", "CGC"]] },
+                { label: "Era", value: eraFilter, set: setEraFilter, options: [["All", "All"], ["Vintage", "Vintage"], ["Modern", "Modern"]] },
+                { label: "Call", value: callFilter, set: setCallFilter, options: [["All", "All"], ["HOLD", "Hold"], ["SELL", "Sell"], ["TRIM", "Trim"]] },
+              ]}
+              sort={{ label: "Sort", value: sortKey, set: v => setSortKey(v as typeof sortKey), options: [["value", "Value"], ["year", "Year"], ["grade", "Grade"], ["name", "Name A–Z"]] }} />
           </div>
 
           <div className="mt-3 quiet-panel overflow-hidden">

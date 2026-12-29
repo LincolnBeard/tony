@@ -1190,3 +1190,21 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
   }
 }
 @media (prefers-reduced-motion: reduce) { .launcher-panel.launcher-mobile, .launcher-scrim { transition: none; } }
+
+/* ——— Collection filters on phones: one even row + a bottom sheet ——— */
+.filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.filter-row > * { min-width: 0; min-height: 44px; font-size: 16px; }
+.sheet-dialog {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: hidden;
+}
+.sheet-dialog::backdrop { background: none; }
+.sheet-dialog .launcher-scrim { touch-action: none; }
+.launcher-panel.launcher-mobile.filter-sheet {
+  bottom: 0; max-height: 90dvh; padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.filter-chip { min-height: 44px; min-width: 52px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; }
+.filter-done {
+  width: 100%; min-height: 52px; margin-top: 24px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--ink-on-fill); font: inherit; font-size: 16px; font-weight: 600;
+}
