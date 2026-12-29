@@ -86,6 +86,13 @@ function callColor(call: string) {
   return "var(--hold)";
 }
 
+/* Hold is the normal state, so it stays a quiet tint. Trim, watch and
+   sell keep the solid fill: the exceptions are what should stand out. */
+function callPill(call: string): CSSProperties {
+  const c = callColor(call);
+  return c === "var(--hold)" ? { background: "color-mix(in srgb, var(--hold) 16%, transparent)", color: "var(--hold-ink)" } : { background: c, color: "var(--ink-on-fill)" };
+}
+
 /* Pill discipline (owner, Oct 14): a pill carries a SHORT TOKEN only —
    the call verbs, never a sentence, qualifier, or truncated string.
    pillCall is a deterministic RENDER mapping: cut at the em-dash
@@ -536,7 +543,7 @@ function TownClockChip({ now, phase }: { now: Date; phase: TodPhase }) {
       className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-sm font-semibold border"
       style={{ borderColor: "var(--chrome-edge)", color: "var(--text)", background: "var(--surface-2)" }}>
       <GlyphSvg paths={phase === "night" ? ["M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"] : ["M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", "M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1"]} size={16} />
-      <span aria-hidden className="num" style={{ color: "var(--accent-ink)" }}>{timeLabel}</span>
+      <span aria-hidden className="num" style={{ color: "var(--dim)" }}>{timeLabel}</span>
     </span>
   );
 }
@@ -786,9 +793,9 @@ function TownBackground({ phase, hourFloat, milestones = [] }: { phase: TodPhase
    (Scouts › Town) still renders TownBackground full-screen — the
    backdrop is that place seen through the vault's glass, not a
    second town. */
-function TownBackdrop({ phase, hourFloat, milestones = [] }: { phase: TodPhase; hourFloat: number; milestones?: { id: string; met: boolean }[] }) {
+function TownBackdrop({ phase, hourFloat, milestones = [], calm = false }: { calm?: boolean; phase: TodPhase; hourFloat: number; milestones?: { id: string; met: boolean }[] }) {
   return (
-    <div className="town-backdrop" aria-hidden="true">
+    <div className="town-backdrop" data-calm={calm} aria-hidden="true">
       <div className="backdrop-sky" />
       <div className="backdrop-town">
         <TownBackground phase={phase} hourFloat={hourFloat} milestones={milestones} />
@@ -798,6 +805,7 @@ function TownBackdrop({ phase, hourFloat, milestones = [] }: { phase: TodPhase; 
           vignette above the town art + scrim — the ~35% dark
           treatment Apple's clear-glass rule asks for behind
           chrome floating over bright backdrop phases. */}
+      <div className="backdrop-calm" />
       <div className="backdrop-vignette" />
     </div>
   );
@@ -2009,7 +2017,7 @@ function CardDispositionBlock({ card, busy, onSubmit }: { card: Card; busy: bool
     <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Remove ${card.name} from the active collection`}>
       <h3 className="kicker inline-flex items-center gap-1" style={{ color: "var(--faint)" }}>Remove from collection <Info label="removing a card">Moves the card to Previously owned and takes it out of the totals. The record is kept.</Info></h3>
       {!open && <div>
-      <button onClick={() => setOpen(true)} aria-label={`Mark ${card.name} as sold or traded away`} className="touch-target mt-2 rounded-full px-4 py-2 text-sm font-semibold border" style={{ borderColor: "var(--sell)", color: "var(--sell)" }}>Mark sold or traded</button></div>}
+      <button onClick={() => setOpen(true)} aria-label={`Mark ${card.name} as sold or traded away`} className="touch-target mt-2 rounded-full px-4 py-2 text-sm font-semibold border" style={{ borderColor: "var(--border)", color: "var(--text)" }}>Mark sold or traded</button></div>}
       {open && (
         <form className="mt-3 grid gap-2" onSubmit={e => { e.preventDefault(); onSubmit({ cert: card.cert, disposition: mode, salePriceUsd: mode === "sold" && price.trim() ? Number(price) : undefined, date: date || undefined, note: note.trim() || undefined }); }}>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Disposition type">
@@ -2102,7 +2110,7 @@ function ScoutSetupForm({ scoutName, config, busy, onSave }: { scoutName: string
   const inputCls = "touch-target rounded-full px-4 py-2 text-sm outline-none w-full min-w-0";
   const inputStyle = { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" } as const;
   const toggleIn = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (g: string) => setter(prev => prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]);
-  const chip = (on: boolean) => on ? { background: "var(--accent)", color: "var(--ink-on-fill)", borderColor: "var(--accent)" } : { borderColor: "var(--hairline)", color: "var(--dim)" };
+  const chip = (on: boolean) => on ? { background: "var(--sel-bg)", color: "var(--sel-ink)", borderColor: "var(--sel-edge)" } : { borderColor: "var(--hairline)", color: "var(--dim)" };
   const chipBtn = "touch-target rounded-full px-3 py-1.5 text-sm font-semibold border";
   const groupLabel = "text-sm font-semibold";
   return (
@@ -2288,7 +2296,7 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
           <select aria-label="Filter raw cards by binder" value={binderFilter} onChange={e => setBinderFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Binder: All</option><option value="1">Binder: 1</option><option value="2">Binder: 2</option></select>
           <select aria-label="Filter raw cards by advisor call" value={callFilter} onChange={e => setCallFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Call: All</option><option value="HOLD">Call: HOLD</option><option value="SELL">Call: SELL</option><option value="TRIM">Call: TRIM</option><option value="WATCH">Call: WATCH</option></select>
           <select aria-label="Sort raw cards" value={sort} onChange={e => setSort(e.target.value as "value" | "valueAsc" | "name")} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="value">Sort: Value</option><option value="valueAsc">Sort: Low first</option><option value="name">Sort: Name A–Z</option></select>
-          <button type="button" aria-pressed={candidatesOnly} aria-label="Grade candidates lens — only raw cards worth at least 20 dollars per copy" onClick={() => setCandidatesOnly(!candidatesOnly)} className="touch-target rounded-full px-4 py-2 text-sm font-semibold" style={candidatesOnly ? { background: "var(--accent)", color: "var(--ink-on-fill)", border: "1px solid var(--accent)" } : { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>Grade candidates ≥ $20{totals.candidatesCount > 0 ? ` (${totals.candidatesCount})` : ""}</button>
+          <button type="button" aria-pressed={candidatesOnly} aria-label="Grade candidates lens — only raw cards worth at least 20 dollars per copy" onClick={() => setCandidatesOnly(!candidatesOnly)} className="touch-target rounded-full px-4 py-2 text-sm font-semibold" style={candidatesOnly ? { background: "var(--sel-bg)", color: "var(--sel-ink)", border: "1px solid var(--sel-edge)" } : { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>Grade candidates ≥ $20{totals.candidatesCount > 0 ? ` (${totals.candidatesCount})` : ""}</button>
           <span className="text-sm" style={{ color: "var(--dim)" }}>{visible.length} of {counted.length} rows shown</span>
         </div>
       </div>
@@ -2311,7 +2319,7 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
             </span>
             <span className="grade-pill-grid">
               <span className="grade-chip-box whitespace-nowrap text-sm font-semibold px-2 py-1 rounded-full" style={{ background: "var(--surface-alt)" }}>{c.status === "sent_to_grading" ? "GRADING" : "RAW"}</span>
-              <span title={c.advisorCall} className="call-pill-box whitespace-nowrap text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: callColor(c.advisorCall), color: "var(--ink-on-fill)" }}>{pillCall(c.advisorCall)}</span>
+              <span title={c.advisorCall} className="call-pill-box whitespace-nowrap text-sm font-semibold px-2 py-0.5 rounded-full" style={callPill(c.advisorCall)}>{pillCall(c.advisorCall)}</span>
             </span>
             <span className="hidden md:flex items-center gap-2 shrink-0 w-[144px] justify-end"><span className="num text-sm" style={{ color: "var(--dim)" }}>{c.quantity > 1 ? `${fmt(c.estValueUsd)} ea` : ""}</span></span>
             <span className="card-row-price num font-semibold w-20 text-right">{fmt(c.lineValueUsd)}</span>
@@ -2327,7 +2335,7 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
             {history.map((c, idx) => (
               <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-label={`Open raw detail page for ${c.name} — ${RAW_STATUS_LABEL[c.status] ?? c.status}`} className="zebra-row w-full text-left px-4 py-2.5 flex flex-wrap justify-between gap-2 text-sm" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: "transparent" }}>
                 <span><strong>{c.name}</strong> <span style={{ color: "var(--dim)" }}>· {c.printing}</span></span>
-                <span className="font-medium shrink-0" style={{ color: "var(--accent-ink)" }}>{c.status === "graduated" ? `Graduated${c.graduatedCert ? ` — cert ${c.graduatedCert}` : ""}` : (RAW_STATUS_LABEL[c.status] ?? c.status)}</span>
+                <span className="font-medium shrink-0" style={{ color: "var(--dim)" }}>{c.status === "graduated" ? `Graduated${c.graduatedCert ? ` — cert ${c.graduatedCert}` : ""}` : (RAW_STATUS_LABEL[c.status] ?? c.status)}</span>
               </button>
             ))}
           </div>
@@ -2369,12 +2377,12 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
           directly under it, labelled as an estimate. */}
       <div className="mt-6 sm:mt-8 flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>Raw · Ungraded · Binder {card.binder}</p>
+          <p className="kicker" style={{ color: "var(--dim)" }}>Raw · Ungraded · Binder {card.binder}</p>
           <h2 className="font-display text-3xl font-semibold mt-1.5">{card.name}</h2>
           <p className="text-sm" style={{ color: "var(--dim)" }}>{card.printing} · {rawSectionLabel(card.section)} · {card.language} · {card.rarity}{card.quantity > 1 ? ` · ×${card.quantity} copies` : ""}</p>
         </div>
         <div className="shrink-0 flex flex-col items-end">
-          <span title={card.advisorCall} className="shrink-0 whitespace-nowrap text-center text-sm font-semibold px-2.5 py-1 rounded-full" style={{ background: callColor(card.advisorCall), color: "var(--ink-on-fill)", width: 104 }}>{pillCall(card.advisorCall)}</span>
+          <span title={card.advisorCall} className="shrink-0 whitespace-nowrap text-center text-sm font-semibold px-2.5 py-1 rounded-full" style={{ ...callPill(card.advisorCall), width: 104 }}>{pillCall(card.advisorCall)}</span>
           <p className="num font-display text-3xl font-semibold mt-2.5 text-right">{fmt(card.estValueUsd)}</p>
           <p className="text-sm text-right" style={{ color: "var(--dim)" }}>est. raw NM{card.quantity > 1 ? ` per copy · ${fmt(card.lineValueUsd)} for ${card.quantity}` : ""}</p>
         </div>
@@ -2396,7 +2404,7 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
           <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Decision for ${card.name}: ${card.advisorCall} — rubric factors`}>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="kicker" style={{ color: "var(--faint)" }}>Decision</h3>
-              <span className="text-sm font-semibold px-2.5 py-1 rounded-full" style={{ background: callColor(card.advisorCall), color: "var(--ink-on-fill)" }}>{pillCall(card.advisorCall)}</span>
+              <span className="text-sm font-semibold px-2.5 py-1 rounded-full" style={callPill(card.advisorCall)}>{pillCall(card.advisorCall)}</span>
               <Info label="this call">{[...card.callPros, ...card.callCons].join(". ")}</Info>
             </div>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -2463,7 +2471,7 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                   <strong className="w-16 shrink-0">{h.horizonDays} days</strong>
                   <span className="num font-semibold">{fmt(h.rangeLow)} – {fmt(h.rangeHigh)}</span>
-                  <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ color: h.confidence === "A" ? "var(--hold)" : h.confidence === "B" ? "var(--accent-ink)" : "var(--dim)", border: `1px solid ${h.confidence === "A" ? "var(--hold)" : h.confidence === "B" ? "var(--accent-ink)" : "var(--dim)"}` }}>Confidence {h.confidence}</span>
+                  <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ color: h.confidence === "A" ? "var(--hold)" : h.confidence === "B" ? "var(--text)" : "var(--dim)", border: `1px solid ${h.confidence === "A" ? "var(--hold)" : h.confidence === "B" ? "var(--text)" : "var(--dim)"}` }}>Confidence {h.confidence}</span>
                 </p>
                 <p className="text-sm mt-1" style={{ color: "var(--dim)" }}>{h.basisN} raw prices · last {fmtFcDate(h.basisLastSale)}</p>
               </div>
@@ -3365,11 +3373,11 @@ export function App() {
     return (
       <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
         <div className="watch-head flex items-start justify-between gap-3">
-          <p className="name-note font-medium"><span className="num" style={{ color: "var(--accent-ink)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
+          <p className="name-note font-medium"><span className="num" style={{ color: "var(--dim)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
           <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
             <option>Watching</option><option>Bought</option><option>Pass</option>
           </select>
-          <button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "color-mix(in srgb, var(--sell) 8%, transparent)" }}>Pass</button>
+          <button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
         </div>
         {renderWatchFields(w)}
         <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
@@ -3378,7 +3386,7 @@ export function App() {
           {scout && <span className="inline-flex items-center gap-1.5 text-sm font-medium rounded-full px-2.5 py-1" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>{scout.name}</span>}
           {w.lastChecked
             ? <span className="text-sm" style={{ color: "var(--faint)" }}>Checked {w.lastChecked}{w.status !== "Watching" ? ` · Status: ${w.status}` : ""}</span>
-            : <span className="text-sm font-medium" style={{ color: "var(--accent-ink)" }}>No price yet{w.status !== "Watching" ? ` · Status: ${w.status}` : ""}</span>}
+            : <span className="text-sm font-medium" style={{ color: "var(--dim)" }}>No price yet{w.status !== "Watching" ? ` · Status: ${w.status}` : ""}</span>}
         </div>
         <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <a href={link.url} target="_blank" rel="noreferrer" aria-label={`${link.label} — ${w.name}`} className="tap-link text-sm font-semibold underline" style={{ color: "var(--accent-ink)" }}>{link.label}</a>
@@ -3399,7 +3407,7 @@ export function App() {
           (TownBackground, no backdrop wrapper, no reveal). */}
       {!showOpen && !detailPageOpen && navGroup === "scouts" && activeSub === "town"
         ? <TownBackground phase={todPhase} hourFloat={todHourFloat} milestones={data?.v2.milestones ?? []} />
-        : <><TownBackdrop phase={todPhase} hourFloat={todHourFloat} milestones={data?.v2.milestones ?? []} /><EdgeScrims /></>}
+        : <><TownBackdrop calm={detailPageOpen || navGroup === "deals" || navGroup === "vault" || navGroup === "insights"} phase={todPhase} hourFloat={todHourFloat} milestones={data?.v2.milestones ?? []} /><EdgeScrims /></>}
       {/* SCOUTS ON MOBILE (Oct 13, 2026 — owner: "Let's remove
           scouts in mobile"): at phone widths the roaming scout
           layer — the sprites AND the Pause/Hide pills — is not
@@ -3582,12 +3590,12 @@ export function App() {
                 can never collide at any width. */}
             <div className="mt-6 sm:mt-8 flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="kicker" style={{ color: "var(--accent-ink)" }}>{selected.grader} {selected.grade} · Cert {selected.cert}</p>
+                <p className="kicker" style={{ color: "var(--dim)" }}>{selected.grader} {selected.grade} · Cert {selected.cert}</p>
                 <h2 className="font-display text-3xl font-semibold mt-1.5">{selected.name}</h2>
                 <p className="text-sm" style={{ color: "var(--dim)" }}>{selected.year} · {selected.setName} #{selected.number} · {selected.era}</p>
               </div>
               <div className="shrink-0 flex flex-col items-end">
-                <span title={selected.advisorCall} className="shrink-0 whitespace-nowrap text-center text-sm font-semibold px-2.5 py-1 rounded-full" style={{ background: callColor(selected.advisorCall), color: "var(--ink-on-fill)", width: 104 }}>{pillCall(selected.advisorCall)}</span>
+                <span title={selected.advisorCall} className="shrink-0 whitespace-nowrap text-center text-sm font-semibold px-2.5 py-1 rounded-full" style={{ ...callPill(selected.advisorCall), width: 104 }}>{pillCall(selected.advisorCall)}</span>
                 <p className="num font-display text-3xl font-semibold mt-2.5 text-right">{fmt(selected.effectiveUsd)}</p>
               </div>
             </div>
@@ -3634,7 +3642,7 @@ export function App() {
               <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Decision for ${selected.name}: ${selected.advisorCall} — pros and cons`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="kicker" style={{ color: "var(--faint)" }}>Decision</h3>
-                  <span className="text-sm font-semibold px-2.5 py-1 rounded-full" style={{ background: callColor(selected.advisorCall), color: "var(--ink-on-fill)" }}>{pillCall(selected.advisorCall)}</span>
+                  <span className="text-sm font-semibold px-2.5 py-1 rounded-full" style={callPill(selected.advisorCall)}>{pillCall(selected.advisorCall)}</span>
                   <Info label="this call">{selected.advisorReason}</Info>
                 </div>
                 <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -3677,7 +3685,7 @@ export function App() {
                         <span className="flex justify-between gap-3 mt-1" title={spread.bidSource}><span style={{ color: "var(--dim)" }}>Bid</span><strong className="num">{spread.highestBid == null ? "None" : fmt(spread.highestBid)}</strong></span>
                         <span className="flex justify-between gap-3 mt-1" title={spread.saleSource}><span style={{ color: "var(--dim)" }}>Last sale</span><strong className="num">{spread.lastSale == null ? "None" : fmt(spread.lastSale)}</strong></span>
                         {spread.spreadPct != null && <span className="flex justify-between gap-3 mt-1"><span style={{ color: "var(--dim)" }}>Spread</span><strong className="num">{spread.spreadPct.toFixed(1)}%</strong></span>}
-                        {spread.warning && <span className="block mt-1 font-semibold" style={{ color: "var(--sell)" }}>{brief(spread.warning)}</span>}
+                        {spread.warning && <span className="block mt-1" style={{ color: spread.highestBid == null ? "var(--dim)" : "var(--trim)" }}>{brief(spread.warning)}</span>}
                       </p>
                     )}
                     {pump && (
@@ -3728,7 +3736,7 @@ export function App() {
             {(() => {
               const fc = (data?.forecasts ?? []).find(f => f.cert === selected.cert);
               if (!fc) return null;
-              const confColor = (cf: string) => cf === "A" ? "var(--hold)" : cf === "B" ? "var(--accent-ink)" : "var(--dim)";
+              const confColor = (cf: string) => cf === "A" ? "var(--hold)" : cf === "B" ? "var(--text)" : "var(--dim)";
               return (
                 <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Forecast for ${selected.name} — value ranges from verified sales only`}>
                   <div className="flex flex-wrap items-center gap-2">
@@ -3902,7 +3910,7 @@ export function App() {
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-0 lg:items-start">
             <div className="min-w-0 lg:pr-8">
               <div className="mb-4 md:hidden"><DemoChip changes={demoChanges} onReset={resetDemo} /></div>
-              <p className="kicker" style={{ color: "var(--accent-ink)" }}>Total collection value</p>
+              <p className="kicker" style={{ color: "var(--dim)" }}>Total collection value</p>
               <p className="num font-display hero-value font-medium mt-3" style={{ letterSpacing: "-0.02em" }}>{fmt(data.totals.combinedTotal)}</p>
               {/* Gain/loss lives HERE now (Oct 9 redesign — moved out of
                   the top bar): the ▲/▼ signed % vs first snapshot sits
@@ -4129,7 +4137,7 @@ export function App() {
                 if (list.length === 0) return null;
                 return (
                   <div key={kind} className="mt-3">
-                    <p className="text-sm font-semibold" style={{ color: "var(--accent-ink)" }}>{kind === "trending" ? "Trending" : "Sleepers"}</p>
+                    <p className="text-sm font-semibold" style={{ color: "var(--dim)" }}>{kind === "trending" ? "Trending" : "Sleepers"}</p>
                     <div className="mt-2 grid gap-2">
                       {list.map(sg => (
                         <article key={sg.signature} aria-label={`Suggested hunt ${sg.label}`} className="rounded-xl px-3.5 py-3" style={{ background: "var(--surface)", border: "1px solid var(--hairline)" }}>
@@ -4151,12 +4159,12 @@ export function App() {
                                   setApplyDraft({ scoutId: x.scoutId, nonce: Date.now(), cfg: draft });
                                   setSetupScoutId(x.scoutId);
                                   setApplyPickFor(null);
-                                }} aria-label={`Apply suggestion ${sg.label} to ${x.name}`} className="touch-target rounded-full px-3 py-1.5 text-sm font-semibold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>{x.name}</button>
+                                }} aria-label={`Apply suggestion ${sg.label} to ${x.name}`} className="touch-target rounded-full px-3 py-1.5 text-sm font-semibold" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>{x.name}</button>
                               ))}
                               <button onClick={() => setApplyPickFor(null)} aria-label="Cancel applying suggestion" className="touch-target rounded-full px-3 py-1.5 text-sm font-semibold border" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
                             </div>
                           ) : (
-                            <button onClick={() => setApplyPickFor(sg.signature)} aria-label={`Apply suggestion ${sg.label} to a scout`} className="touch-target mt-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Apply to a scout</button>
+                            <button onClick={() => setApplyPickFor(sg.signature)} aria-label={`Apply suggestion ${sg.label} to a scout`} className="touch-target mt-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>Apply to a scout</button>
                           )}
                         </article>
                       ))}
@@ -4196,7 +4204,7 @@ export function App() {
                     {hasSaved ? (
                       <button onClick={() => setSetupScoutId(open ? null : s.scoutId)} aria-expanded={open} aria-label={open ? `Close edit for ${s.name}` : `Edit scout ${s.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>{open ? "Close" : "Edit scout"}</button>
                     ) : (
-                      <button onClick={() => setSetupScoutId(open ? null : s.scoutId)} aria-expanded={open} aria-label={open ? `Close setup for ${s.name}` : `Set up scout ${s.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>{open ? "Close" : "Set up scout"}</button>
+                      <button onClick={() => setSetupScoutId(open ? null : s.scoutId)} aria-expanded={open} aria-label={open ? `Close setup for ${s.name}` : `Set up scout ${s.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>{open ? "Close" : "Set up scout"}</button>
                     )}
                   </div>
                 )}
@@ -4241,7 +4249,7 @@ export function App() {
                       {scanResult.extracted.visibleText && <p className="text-sm mt-1.5" style={{ color: "var(--faint)" }}>Label text read: “{scanResult.extracted.visibleText.slice(0, 180)}”</p>}
                       <div className="mt-2.5 flex flex-wrap gap-2">
                         {scanResult.matches.length > 1 || scanResult.status === "matched_name" ? scanResult.matches.map(m => (
-                          <button key={m.cert} onClick={() => applyScanCert(m.cert)} aria-label={`Load verdict for scanned match ${m.name} cert ${m.cert}`} className="touch-target rounded-full px-3.5 py-2 text-sm font-semibold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>{m.relation === "owned" ? "Owned" : "Watchlist"} · {m.name} · cert {m.cert}</button>
+                          <button key={m.cert} onClick={() => applyScanCert(m.cert)} aria-label={`Load verdict for scanned match ${m.name} cert ${m.cert}`} className="touch-target rounded-full px-3.5 py-2 text-sm font-semibold" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>{m.relation === "owned" ? "Owned" : "Watchlist"} · {m.name} · cert {m.cert}</button>
                         )) : null}
                         {scanResult.status === "not_tracked" && scanResult.certCandidates.map(c => (
                           <button key={c} onClick={() => { setShowCert(null); setShowQ(c); }} aria-label={`Put scanned cert ${c} in the search to verify it`} className="touch-target rounded-full px-3.5 py-2 text-sm font-semibold border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>Verify cert {c} in search</button>
@@ -4287,7 +4295,7 @@ export function App() {
                   const sourceLabel = chosen.checkedUsd != null ? "From verified sales" : "Estimate, unverified";
                   return (
                     <article className="rounded-2xl p-4 sm:p-5" style={{ background: "var(--surface-alt)", border: "1.5px solid var(--accent)" }}>
-                      <p className="kicker" style={{ color: "var(--accent-ink)" }}>{chosen.status === "active" ? "Owned" : chosen.status} · Cert {chosen.cert}</p>
+                      <p className="kicker" style={{ color: "var(--dim)" }}>{chosen.status === "active" ? "Owned" : chosen.status} · Cert {chosen.cert}</p>
                       <h3 className="font-display text-2xl font-semibold mt-1">{chosen.name}</h3>
                       <p className="text-sm" style={{ color: "var(--dim)" }}>{chosen.year} · {chosen.setName} #{chosen.number} · {chosen.grader} {chosen.grade}</p>
                       <p className="num font-display text-4xl font-semibold mt-3">{fmt(chosen.effectiveUsd)}</p>
@@ -4300,7 +4308,7 @@ export function App() {
                       </div>
                       {chosen.status === "active" && <p className="mt-3 text-sm"><strong>Call</strong> <span style={{ color: callColor(chosen.advisorCall) }}>{pillCall(chosen.advisorCall)}</span></p>}
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <button onClick={() => openCardDetail(chosen.cert)} aria-label={`Full detail for ${chosen.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Full detail</button>
+                        <button onClick={() => openCardDetail(chosen.cert)} aria-label={`Full detail for ${chosen.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-semibold" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>Full detail</button>
 
                       </div>
                     </article>
@@ -4330,14 +4338,14 @@ export function App() {
               {trenchItems.slice(0, 15).map((t, i) => (
                 <article key={t.key} className="rounded-2xl px-3.5 py-3" style={{ background: "var(--surface-2)", border: i === trenchIdx ? "1.5px solid var(--accent)" : "1px solid var(--hairline)" }}>
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                    <p className="font-medium leading-snug flex-1 min-w-[180px]">{t.name} {t.grade && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--accent-ink)" }}>{t.grade}</span>}</p>
+                    <p className="font-medium leading-snug flex-1 min-w-[180px]">{t.name} {t.grade && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--text)" }}>{t.grade}</span>}</p>
                     <span className="num font-semibold">{fmt(t.ask)}</span>
                     {t.pctOfMarket != null && <span className="num text-sm font-semibold" style={{ color: t.pctOfMarket <= 85 ? "var(--hold)" : "var(--dim)" }}>{t.pctOfMarket.toFixed(0)}% of market</span>}
                     <span className="text-sm" style={{ color: "var(--faint)" }}>{t.marketplace} · listed {t.at}</span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button onClick={() => { if (t.dealId != null) findingStatusMut.mutate({ id: t.dealId, status: "live" }); setTrenchIdx(i); }} aria-label={`Keep ${t.name} in Trenches`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold" style={{ background: "var(--hold)", color: "var(--ink-on-fill)" }}>Keep</button>
-                    <button onClick={() => { if (t.dealId != null) passDealMut.mutate({ id: t.dealId }); else passListingMut.mutate({ id: t.id }); }} aria-label={`Pass on ${t.name} — hide forever`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold border" style={{ borderColor: "var(--sell)", color: "var(--sell)" }}>Pass</button>
+                    <button onClick={() => { if (t.dealId != null) passDealMut.mutate({ id: t.dealId }); else passListingMut.mutate({ id: t.id }); }} aria-label={`Pass on ${t.name} — hide forever`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
                     <button onClick={() => { if (t.dealId != null) endFindingMut.mutate({ source: "deal", id: t.dealId }); else endFindingMut.mutate({ source: "listing", id: t.id }); }} aria-label={`Ended: hide ${t.name} for good`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold border" style={{ borderColor: "var(--border)", color: "var(--dim)" }}>Ended</button>
                     {t.url ? <a href={t.url} target="_blank" rel="noreferrer" aria-label={`Open listing for ${t.name}`} className="touch-target rounded-full px-3 py-2.5 text-sm font-semibold text-center border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>Open</a> : <span className="touch-target rounded-full px-3 py-2.5 text-sm text-center" style={{ color: "var(--faint)", border: "1px dashed var(--border)" }}>No link</span>}
                   </div>
@@ -4438,7 +4446,7 @@ export function App() {
             </div>
           </div>
           {/* ——— Round 4: Team Rocket holding stress tests ——— */}
-          <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--sell) 7%, transparent)", border: "1px solid color-mix(in srgb, var(--sell) 45%, transparent)" }}>
+          <div className="mt-4 rounded-2xl p-4" style={{ background: "var(--surface-2)", border: (v2?.rocket.holdingFlags ?? []).length ? "1px solid color-mix(in srgb, var(--sell) 45%, transparent)" : "1px solid var(--hairline)" }}>
             <h3 className="font-display font-semibold inline-flex items-center gap-1">Stress test <Info label="the stress test">Compares each card with the cheapest live listing. A listing more than 8% below the held value raises a flag. A listing is an asking price, not a sale.</Info></h3>
             {(v2?.rocket.holdingFlags ?? []).length > 0 ? (
               <div className="mt-3 grid gap-2">
@@ -4481,7 +4489,7 @@ export function App() {
           <SectionHead title="Bid and ask" info={<>Ask is an active listing. Bid is a live auction. Sale is a verified sold price. A wide spread, or no bids, is a liquidity warning.</>} />
           <div className="mt-4 grid gap-2.5">
             {(v2?.spreads ?? []).map(s => (
-              <article key={s.key} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: s.warning ? "1px solid color-mix(in srgb, var(--sell) 50%, transparent)" : "1px solid var(--hairline)", position: "relative", overflow: "hidden" }}>
+              <article key={s.key} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)", position: "relative", overflow: "hidden" }}>
                 {s.bestAsk != null && s.lastSale != null && s.lastSale > 0 && <div aria-hidden style={{ position: "absolute", inset: 0, width: `${Math.min(100, (s.bestAsk / s.lastSale) * 100)}%`, background: "color-mix(in srgb, var(--gold) 7%, transparent)", pointerEvents: "none" }} />}
                 <p className="relative font-medium text-sm">{s.name} <span className="font-medium" style={{ color: "var(--dim)" }}>· {s.gradeLabel}</span></p>
                 <div className="relative mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -4490,7 +4498,7 @@ export function App() {
                   <span title={s.saleSource}><span style={{ color: "var(--dim)" }}>Last sale</span> <strong className="num">{s.lastSale == null ? "None" : fmt(s.lastSale)}</strong></span>
                   {s.spreadPct != null && <span><span style={{ color: "var(--dim)" }}>Spread</span> <strong className="num">{s.spreadPct.toFixed(1)}%</strong></span>}
                 </div>
-                {s.warning && <p className="relative text-sm font-semibold mt-1" style={{ color: "var(--sell)" }}>{brief(s.warning)}</p>}
+                {s.warning && <p className="relative text-sm mt-1" style={{ color: s.highestBid == null ? "var(--dim)" : "var(--trim)" }}>{brief(s.warning)}</p>}
               </article>
             ))}
           </div>
@@ -4553,8 +4561,8 @@ export function App() {
               { name: "Snow", when: "December 2026", live: todNow >= new Date("2026-12-01T00:00:00") && todNow <= new Date("2026-12-31T23:59:59"), desc: "Snow and a frozen pond" },
             ].map(ev => (
               <article key={ev.name} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: ev.live ? "1.5px solid var(--accent)" : "1px solid var(--hairline)" }}>
-                <p className="font-medium text-sm">{ev.name} {ev.live && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Now</span>}</p>
-                <p className="text-sm mt-0.5" style={{ color: "var(--accent-ink)" }}>{ev.when}</p>
+                <p className="font-medium text-sm">{ev.name} {ev.live && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--accent-dim)", color: "var(--text)" }}>Now</span>}</p>
+                <p className="text-sm mt-0.5" style={{ color: "var(--dim)" }}>{ev.when}</p>
                 <p className="text-sm mt-1" style={{ color: "var(--dim)" }}>{ev.desc}</p>
               </article>
             ))}
@@ -4618,7 +4626,7 @@ export function App() {
                 const statusStyle: Record<string, { label: string; color: string; bg: string }> = {
                   new: { label: "New", color: "var(--accent-ink)", bg: "var(--accent-dim)" },
                   live: { label: "Live", color: "var(--hold)", bg: "color-mix(in srgb, var(--hold) 15%, transparent)" },
-                  price_dropped: { label: "Dropped", color: "var(--teal)", bg: "rgba(126,200,227,0.15)" },
+                  price_dropped: { label: "Dropped", color: "var(--accent)", bg: "rgba(126,200,227,0.15)" },
                   stale: { label: "Stale", color: "var(--trim)", bg: "rgba(255,217,77,0.14)" },
                   gone: { label: "Gone", color: "var(--faint)", bg: "var(--surface-alt)" },
                   bought: { label: "Bought", color: "var(--hold)", bg: "color-mix(in srgb, var(--hold) 20%, transparent)" },
@@ -4633,13 +4641,13 @@ export function App() {
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <p className="name-note font-medium">{d.cardName}{d.note && <Info label={d.cardName}>{d.note}</Info>}</p>
-                          {d.gradeLabel && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--accent-ink)" }}>{d.gradeLabel}</span>}
+                          {d.gradeLabel && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--text)" }}>{d.gradeLabel}</span>}
                         </div>
                         <p className="text-sm mt-0.5" style={{ color: "var(--dim)" }}>{scout ? `${scout.name}` : d.scoutId} · {d.marketplace}{d.seller ? ` · ${d.seller}` : ""}</p>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: st.bg, color: st.color }}>{st.label}</span>
                           {tierLabel !== st.label && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--dim)" }}>{tierLabel}</span>}
-                          <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--accent-ink)" }}>{d.targetGroup || "Watchlist"}</span>
+                          <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--text)" }}>{d.targetGroup || "Watchlist"}</span>
                         </div>
                       </div>
                       {d.discountPct != null && d.discountPct >= 0 && !!d.listingUrl && <span className="shrink-0 font-display text-xl font-semibold" style={{ color: "var(--accent-text)" }}>−{d.discountPct.toFixed(0)}%</span>}
@@ -4650,7 +4658,7 @@ export function App() {
                       {d.pctOfMarket != null && <span className="num" style={{ color: "var(--dim)" }}>{d.pctOfMarket.toFixed(0)}% of market at find</span>}
                     </div>
                     {d.status === "price_dropped" && d.prevAskingUsd != null && (
-                      <p className="mt-1.5 text-sm font-semibold" style={{ color: "var(--teal)" }}>Price dropped: <span className="num" style={{ textDecoration: "line-through", color: "var(--dim)" }}>{fmt(d.prevAskingUsd)}</span> → <span className="num">{fmt(d.askingUsd)}</span> <span className="font-medium" style={{ color: "var(--dim)" }}>(−{fmt(d.prevAskingUsd - d.askingUsd)} on the same listing)</span></p>
+                      <p className="mt-1.5 text-sm font-semibold" style={{ color: "var(--accent)" }}>Price dropped: <span className="num" style={{ textDecoration: "line-through", color: "var(--dim)" }}>{fmt(d.prevAskingUsd)}</span> → <span className="num">{fmt(d.askingUsd)}</span> <span className="font-medium" style={{ color: "var(--dim)" }}>(−{fmt(d.prevAskingUsd - d.askingUsd)} on the same listing)</span></p>
                     )}
                     {isStale && <p className="mt-0.5 text-sm font-medium leading-relaxed" style={{ color: "var(--trim)" }}>Link not verified{d.lastCheckAt ? ` since ${new Date(d.lastCheckAt).toLocaleString("en-US", { month: "short", day: "numeric" })}` : ""}</p>}
                     {isGone && <p className="mt-0.5 text-sm font-medium" style={{ color: "var(--faint)" }}>Listing ended{d.endedAt ? ` ${d.endedAt}` : ""}</p>}
@@ -4668,9 +4676,9 @@ export function App() {
                       {!isBought && !isGone && (
                         <button onClick={() => endFindingMut.mutate({ source: d.source, id: d.id })} aria-label={`Ended: hide ${d.cardName} for good`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--border)", color: "var(--dim)", background: "rgba(0,0,0,0.3)" }}>Ended</button>
                       )}
-                      {!isBought && <button onClick={() => d.source === "listing" ? passListingMut.mutate({ id: d.id }) : passDealMut.mutate({ id: d.id })} aria-label={`Pass on ${d.cardName} in ledger — remove forever`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ borderColor: "var(--border)", color: "var(--dim)", background: "rgba(0,0,0,0.3)" }}>Pass</button>}
+                      {!isBought && <button onClick={() => d.source === "listing" ? passListingMut.mutate({ id: d.id }) : passDealMut.mutate({ id: d.id })} aria-label={`Pass on ${d.cardName} in ledger — remove forever`} className="rounded-full px-3.5 py-2 text-sm font-medium border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>}
                       {d.listingUrl && isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`Open listing for ${d.cardName} on ${d.marketplace} to check it`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold border" style={{ borderColor: "var(--trim)", color: "var(--trim)" }}>Open listing</a>}
-                      {d.listingUrl && !isGone && !isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`View listing for ${d.cardName} on ${d.marketplace}`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>View listing on {d.marketplace.split("—")[0]?.trim() ?? d.marketplace}</a>}
+                      {d.listingUrl && !isGone && !isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`View listing for ${d.cardName} on ${d.marketplace}`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ border: "1px solid var(--accent)", color: "var(--accent-ink)" }}>View listing on {d.marketplace.split("—")[0]?.trim() ?? d.marketplace}</a>}
                     </span>
                   </article>
                 );
@@ -4758,7 +4766,7 @@ export function App() {
                     <div className="flex-1 min-w-[220px]">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium leading-snug">{t.name}</p>
-                        <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--accent-ink)" }}>{t.gradeLabel}</span>
+                        <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--text)" }}>{t.gradeLabel}</span>
                         <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: t.subjectType === "owned" ? "var(--hold)" : "var(--ask-text)" }}>{t.subjectType === "owned" ? "Owned" : "Watchlist"}</span>
                         {t.thinComps && <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ border: "1px dashed var(--trim)", color: "var(--trim)" }}>Thin comps</span>}
                         {t.subjectType === "owned" && <button onClick={() => openCardDetail(t.subjectKey.replace(/^owned-/, ""))} aria-label={`Open card: ${t.name}`} className="text-sm font-semibold px-2.5 py-1 rounded-full border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>Open card</button>}
@@ -4814,7 +4822,7 @@ export function App() {
                     <YAxis domain={[0, (m: number) => Math.ceil((m + 500) / 5000) * 5000]} tickCount={4} tick={chartTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => "$" + Math.round(v / 1000) + "k"} width={48} />
                     <Tooltip formatter={(v: any, _n: any, p: any) => [fmt(Number(v)) + ` · ${p?.payload?.count ?? 0} cards · ${p?.payload?.share ?? 0}% of portfolio`, "Era value"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
                     <Bar isAnimationActive={false} dataKey="value" radius={[6, 6, 0, 0]}>
-                      {eraData.map((e, i) => <Cell key={e.name} fill={i === 1 ? "var(--teal)" : "var(--accent)"} fillOpacity={e.value === 0 ? 0.25 : 0.9} />)}
+                      {eraData.map(e => <Cell key={e.name} fill={"var(--accent)"} fillOpacity={e.value === 0 ? 0.25 : 0.9} />)}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
@@ -4836,7 +4844,7 @@ export function App() {
                     <YAxis type="category" dataKey="name" tick={chartTick} axisLine={false} tickLine={false} width={76} />
                     <Tooltip formatter={(v: any) => ["+" + Number(v).toFixed(1) + "% median (30d)", "Category move"]} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_TEXT} itemStyle={CHART_TOOLTIP_TEXT} />
                     <Bar isAnimationActive={false} dataKey="move" radius={[0, 6, 6, 0]}>
-                      {MOMENTUM_SERIES.map(m => <Cell key={m.name} fill="var(--teal)" fillOpacity={0.9} />)}
+                      {MOMENTUM_SERIES.map(m => <Cell key={m.name} fill="var(--accent)" fillOpacity={0.9} />)}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
@@ -4968,11 +4976,11 @@ export function App() {
               return (
                 <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
                   <div className="watch-head flex items-start justify-between gap-3">
-                    <p className="name-note font-medium"><span className="num" style={{ color: "var(--accent-ink)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
+                    <p className="name-note font-medium"><span className="num" style={{ color: "var(--dim)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
                     <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                       <option>Watching</option><option>Bought</option><option>Pass</option>
                     </select>
-<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "color-mix(in srgb, var(--sell) 8%, transparent)" }}>Pass</button>
+<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
                   </div>
                   {renderWatchFields(w)}
                   <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
@@ -5003,11 +5011,11 @@ export function App() {
                   return (
                     <div key={w.id} id={`watch-item-${w.id}`} className={`quiet-panel p-4${i % 2 === 1 ? " quiet-alt" : ""}`} style={flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}>
                       <div className="watch-head flex items-start justify-between gap-3">
-                        <p className="name-note font-medium"><span className="num" style={{ color: "var(--accent-ink)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
+                        <p className="name-note font-medium"><span className="num" style={{ color: "var(--dim)" }}>{i + 1}</span><span>{w.name}</span>{watchNote(w)}</p>
                         <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-sm font-medium" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                           <option>Watching</option><option>Bought</option><option>Pass</option>
                         </select>
-<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "color-mix(in srgb, var(--sell) 8%, transparent)" }}>Pass</button>
+<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold border" style={{ border: "1px solid var(--border)", color: "var(--text)" }}>Pass</button>
                       </div>
                       {renderWatchFields(w)}
                       <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
@@ -5035,12 +5043,12 @@ export function App() {
           )}
 
           {warningItems.map(w => (
-            <div key={w.id} id={`watch-item-${w.id}`} className="mt-5 rounded-2xl border-2 p-4 sm:p-5" style={{ borderColor: "var(--red)", background: "var(--surface)", ...(flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : {}) }}>
+            <div key={w.id} id={`watch-item-${w.id}`} className="mt-5 rounded-[var(--radius-container)] border p-4 sm:p-5" style={{ borderColor: "var(--red)", background: "var(--surface)", ...(flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : {}) }}>
               <h3 className="font-display text-xl font-semibold inline-flex items-center gap-1" style={{ color: "var(--sell)" }}>{w.name.replace(/^\u26a0\s*/, "")} <Info label={w.name}>{[w.priceContext, w.thesis, w.actionRule].filter(Boolean).join(" ")}</Info></h3>
             </div>
           ))}
 
-          <div className="mt-5 rounded-2xl border-2 p-4 sm:p-5" style={{ borderColor: "var(--red)", background: "var(--surface)" }}>
+          <div className="mt-5 rounded-[var(--radius-container)] border p-4 sm:p-5" style={{ borderColor: "var(--red)", background: "var(--surface)" }}>
             <h3 className="font-display text-xl font-semibold" style={{ color: "var(--sell)" }}>Do not buy</h3>
             <div className="mt-3 space-y-3">
               {avoidItems.map(w => (
@@ -5072,8 +5080,8 @@ export function App() {
         <section className="mt-5" style={vis(inGroup("vault", "collection"))} aria-label="Collection mode — graded or raw">
           <h2 className="sr-only">Collection</h2>
           <div className="inline-flex rounded-full p-1 gap-1" role="group" aria-label="Collection mode toggle — Graded or Raw" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
-            <button type="button" aria-pressed={collectionMode === "graded"} aria-label="Show graded collection" onClick={() => setCollectionMode("graded")} className="touch-target rounded-full px-5 py-2 text-sm font-semibold" style={collectionMode === "graded" ? { background: "var(--accent)", color: "var(--ink-on-fill)" } : { color: "var(--dim)" }}>Graded</button>
-            <button type="button" aria-pressed={collectionMode === "raw"} aria-label="Show raw, ungraded collection" onClick={() => setCollectionMode("raw")} className="touch-target rounded-full px-5 py-2 text-sm font-semibold" style={collectionMode === "raw" ? { background: "var(--accent)", color: "var(--ink-on-fill)" } : { color: "var(--dim)" }}>Raw</button>
+            <button type="button" aria-pressed={collectionMode === "graded"} aria-label="Show graded collection" onClick={() => setCollectionMode("graded")} className="touch-target rounded-full px-5 py-2 text-sm font-semibold" style={collectionMode === "graded" ? { background: "var(--sel-bg)", color: "var(--sel-ink)" } : { color: "var(--dim)" }}>Graded</button>
+            <button type="button" aria-pressed={collectionMode === "raw"} aria-label="Show raw, ungraded collection" onClick={() => setCollectionMode("raw")} className="touch-target rounded-full px-5 py-2 text-sm font-semibold" style={collectionMode === "raw" ? { background: "var(--sel-bg)", color: "var(--sel-ink)" } : { color: "var(--dim)" }}>Raw</button>
           </div>
         </section>
 
@@ -5177,7 +5185,7 @@ export function App() {
                     edges run ruler-straight down the list. */}
                 <span className="grade-pill-grid">
                   <span className="grade-chip-box whitespace-nowrap text-sm font-semibold px-2 py-1 rounded-full" style={{ background: "var(--surface-alt)" }}>{c.grader} {c.grade}</span>
-                  <span title={c.advisorCall} className="call-pill-box whitespace-nowrap text-sm font-semibold px-2 py-0.5 rounded-full" style={{ background: callColor(c.advisorCall), color: "var(--ink-on-fill)" }}>{pillCall(c.advisorCall)}</span>
+                  <span title={c.advisorCall} className="call-pill-box whitespace-nowrap text-sm font-semibold px-2 py-0.5 rounded-full" style={callPill(c.advisorCall)}>{pillCall(c.advisorCall)}</span>
                 </span>
                 {/* Fixed-width trend cluster (Defect B root cause, Oct 15):
                     this span used to size to its content, and the DeltaChip's
@@ -5208,7 +5216,7 @@ export function App() {
               const notServed = s.trustLevel === "Not served" || s.sourceType === "Not served";
               const caution = s.trustLevel === "Caution" || s.trustLevel === "Unverified" || notServed;
               return (
-                <article key={s.id} className="quiet-panel p-4" style={caution ? { borderColor: "color-mix(in srgb, var(--sell) 50%, transparent)", ...(notServed ? { opacity: 0.75 } : {}) } : undefined}>
+                <article key={s.id} className="quiet-panel p-4" style={caution ? { borderColor: "color-mix(in srgb, var(--trim) 40%, transparent)", ...(notServed ? { opacity: 0.75 } : {}) } : undefined}>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="name-note font-medium w-full"><span>{s.name}</span><Info label={s.name}>{s.coverage} {s.caveat.replace(/^(USE WITH CAUTION|Aggregator): /, "").replace(/^not served — links broken \(removed Oct 9, 2026\)\. /, "")}</Info></p>
                     <span className="text-sm font-semibold px-2 py-0.5 rounded-full" style={{ color: c, border: `1px solid ${c}` }}>{notServed ? "Not served" : s.sourceType}</span>
@@ -5251,7 +5259,7 @@ export function App() {
                   <div className="mb-2 grid gap-2">
                     {data.logs.map(l => (
                       <div key={l.id} className="rounded-xl px-3.5 py-2.5" style={{ background: "rgba(0,0,0,0.22)", borderTop: "1px solid var(--hairline)" }}>
-                        <p className="text-sm font-semibold num" style={{ color: "var(--accent-ink)" }}>{new Date(l.ranAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })} <span className="font-medium" style={{ color: "var(--faint)" }}>· {l.cardsChecked} cards checked</span></p>
+                        <p className="text-sm font-semibold num" style={{ color: "var(--dim)" }}>{new Date(l.ranAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })} <span className="font-medium" style={{ color: "var(--faint)" }}>· {l.cardsChecked} cards checked</span></p>
                         <p className="mt-1 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>{l.summary}</p>
                       </div>
                     ))}
@@ -5271,7 +5279,7 @@ export function App() {
             {sold.map(c => c.status === "traded" ? (
               <div key={c.cert} className="mt-2 quiet-panel px-4 py-3 flex justify-between gap-3 text-sm">
                 <span><strong>{c.name}</strong> <span style={{ color: "var(--dim)" }}>· {c.setName} #{c.number} · {c.grader} {c.grade}</span></span>
-                <span className="font-medium shrink-0" style={{ color: "var(--accent-ink)" }}>Traded away</span>
+                <span className="font-medium shrink-0" style={{ color: "var(--dim)" }}>Traded away</span>
               </div>
             ) : (
               <div key={c.cert} className="mt-2 quiet-panel px-4 py-3 flex justify-between gap-3 text-sm">
