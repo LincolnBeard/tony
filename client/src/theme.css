@@ -1228,3 +1228,13 @@ button:active:not(:disabled, .card-row, .launcher-tile, .stat-group > button) { 
 @media (prefers-reduced-motion: reduce) {
   button:active:not(:disabled, .card-row, .launcher-tile, .stat-group > button) { scale: none; filter: brightness(1.15); }
 }
+
+/* ——— Menus: the app's own chevron, with even space at both ends. The
+   browser's arrow sits hard against the edge. !important because the pills
+   set their fill with an inline background. ——— */
+select {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-left: 16px; padding-right: 40px; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b6aad4' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 16px center !important; background-size: 16px !important;
+}
