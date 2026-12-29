@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, fileToBase64 } from "@hatch/space-sdk/client";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -424,6 +424,59 @@ const NAV_GLYPHS: Record<string, string[]> = {
 function NavGlyph({ id, size = 15 }: { id: string; size?: number }) {
   return <GlyphSvg paths={NAV_GLYPHS[id] ?? NAV_GLYPHS.home!} size={size} />;
 }
+/* Detail on demand: a small info button that shows a note on hover,
+   focus or tap. The note lives in the browser's top layer, so no panel
+   can clip it, and it is the button's description for screen readers. */
+function Info({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  const btn = useRef<HTMLButtonElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const hide = () => { if (tip.current?.matches(":popover-open")) tip.current.hidePopover(); };
+  const show = () => {
+    const b = btn.current; const t = tip.current;
+    if (!b || !t || t.matches(":popover-open")) return;
+    t.showPopover();
+    const r = b.getBoundingClientRect();
+    const below = r.bottom + 8 + t.offsetHeight < window.innerHeight;
+    t.style.left = `${Math.max(16, Math.min(r.left, window.innerWidth - t.offsetWidth - 16))}px`;
+    t.style.top = `${below ? r.bottom + 8 : Math.max(16, r.top - t.offsetHeight - 8)}px`;
+    window.addEventListener("scroll", hide, { capture: true, once: true });
+  };
+  useEffect(() => () => window.removeEventListener("scroll", hide, true), []);
+  return (
+    <>
+      <button ref={btn} type="button" className="info-btn" aria-label={`About ${label}`} aria-describedby={id} onClick={show} onFocus={show} onBlur={hide}
+        onPointerEnter={e => { if (e.pointerType === "mouse") show(); }} onPointerLeave={e => { if (e.pointerType === "mouse") hide(); }}>
+        <GlyphSvg paths={["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 11v5", "M12 7.8h.01"]} size={20} />
+      </button>
+      <div ref={tip} id={id} popover="auto" className="info-tip">{children}</div>
+    </>
+  );
+}
+
+/* One heading per section, its explanation one tap away. */
+function SectionHead({ title, info }: { title: string; info?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-1">
+      <h2 className="font-display text-2xl sm:text-3xl font-bold">{title}</h2>
+      {info && <Info label={title}>{info}</Info>}
+    </div>
+  );
+}
+
+/* First load: the shape of Home, so nothing jumps when data lands. */
+function VaultSkeleton() {
+  return (
+    <div className="min-h-screen" role="status" aria-label="Loading the vault" style={{ background: "var(--bg)" }}>
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-8" aria-hidden>
+        <div className="skeleton sk-bar" />
+        <div className="skeleton sk-hero" />
+        <div className="skeleton sk-stats" />
+      </div>
+    </div>
+  );
+}
+
 const LAUNCHER_GLYPHS: Record<string, string[]> = {
   trenches: ["M12 3.2c.9 2.8-2.1 4.3-2.1 6.8a2.1 2.1 0 0 0 4.2.4c1-1.4-.3-2.5-.3-4.2 2.4 1.6 3.9 4.2 3.9 6.9a5.9 5.9 0 1 1-11.8 0c0-3.9 3.9-5.9 6.1-9.9Z"],
   ledger: ["M7 3.5h11A1.5 1.5 0 0 1 19.5 5v13A1.5 1.5 0 0 1 18 19.5H7Z", "M7 3.5A1.5 1.5 0 0 0 5.5 5v13A1.5 1.5 0 0 0 7 19.5", "M9.8 8.5H16", "M9.8 12h4.5"],
@@ -1406,7 +1459,7 @@ const ERA_SUB: Record<string, string> = { "WOTC Vintage": "1999–2003", "EX / D
 /* ——— Round 4 components: Rocket intel, Investment Committee, HoloSlab ——— */
 function RocketIntelBlock({ points, severity }: { points: string[]; severity: number }) {
   return (
-    <div className="mt-3 rounded-xl px-3 py-2.5" style={{ background: "rgba(212,58,47,0.10)", border: "1px solid rgba(212,58,47,0.5)" }} role="note" aria-label="Team Rocket intel — the adversarial bear case against this deal">
+    <div className="mt-3 rounded-xl px-3 py-2.5" style={{ background: "color-mix(in srgb, var(--sell) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--sell) 50%, transparent)" }} role="note" aria-label="Team Rocket intel — the adversarial bear case against this deal">
       <p className="text-xs font-black uppercase tracking-wider" style={{ color: "var(--sell)" }}>🚀 Rocket intel — the bear case <span className="font-semibold normal-case tracking-normal" style={{ color: "var(--dim)" }}>(adversarial view · {severity} point{severity === 1 ? "" : "s"} · every claim cites its record · Rocket never pins or recommends buying)</span></p>
       <ul className="mt-1 grid gap-0.5 text-sm" style={{ color: "var(--dim)" }}>{points.map(p => <li key={p}>• {p}</li>)}</ul>
     </div>
@@ -1635,7 +1688,7 @@ function DeltaChip({ value }: { value: number | null }) {
   if (value == null) return <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "var(--surface-alt)", color: "var(--faint)" }}>no trend</span>;
   const up = value >= 0;
   const signed = `${up ? "+" : "-"}${Math.abs(value).toFixed(1)}%`;
-  return <span className="num text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: up ? "rgba(63,182,143,0.15)" : "rgba(224,90,58,0.15)", color: up ? "var(--hold)" : "var(--sell)" }} role="img" title="First to latest verified sale" aria-label={`${up ? "Gain" : "Loss"} ${signed}, first to latest verified sale`}><span aria-hidden>{up ? "▲" : "▼"} {signed}</span></span>;
+  return <span className="num text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: up ? "color-mix(in srgb, var(--hold) 15%, transparent)" : "color-mix(in srgb, var(--sell) 15%, transparent)", color: up ? "var(--hold)" : "var(--sell)" }} role="img" title="First to latest verified sale" aria-label={`${up ? "Gain" : "Loss"} ${signed}, first to latest verified sale`}><span aria-hidden>{up ? "▲" : "▼"} {signed}</span></span>;
 }
 
 /* ——— Decision block data (Oct 9): the standalone Advisor Calls
@@ -1766,7 +1819,7 @@ function CardCostBlock({ card, onSave, saving }: { card: Card; onSave: (args: { 
   const inputStyle = { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" } as const;
   return (
     <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Cost basis for ${card.name}`}>
-      <p className="kicker" style={{ color: "var(--faint)" }}>💰 Cost basis — what you paid</p>
+      <h3 className="kicker" style={{ color: "var(--faint)" }}>Cost basis</h3>
       {hasCost && !editing && (
         <div className="mt-3 grid gap-2 text-sm">
           <p className="rounded-xl px-3 py-2 leading-relaxed" style={{ background: "var(--surface-alt)" }}>
@@ -1923,7 +1976,7 @@ function AddWatchForm({ busy, onSubmit }: { busy: boolean; onSubmit: (args: { na
           <input aria-label="Reference source" value={refSource} onChange={e => setRefSource(e.target.value)} placeholder="e.g. Verified sold comp — eBay sold" className={inputCls} style={inputStyle} /></label>
       </div>
       <p className="text-xs leading-relaxed" style={{ color: "var(--faint)" }}>No reference? Leave it blank — the item starts in the “accruing” state and its first point records at the next sourced check. A reference is never invented.</p>
-      <div><button type="submit" disabled={busy || !valid} aria-label="Add watch target" className="touch-target rounded-full px-5 py-2.5 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36" }}>Add target</button></div>
+      <div><button type="submit" disabled={busy || !valid} aria-label="Add watch target" className="touch-target rounded-full px-5 py-2.5 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Add target</button></div>
     </form>
   );
 }
@@ -1938,7 +1991,7 @@ function CardDispositionBlock({ card, busy, onSubmit }: { card: Card; busy: bool
   const inputStyle = { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" } as const;
   return (
     <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Remove ${card.name} from the active collection`}>
-      <p className="kicker" style={{ color: "var(--faint)" }}>Remove from collection</p>
+      <h3 className="kicker" style={{ color: "var(--faint)" }}>Remove from collection</h3>
       {!open && <div className="mt-2"><p className="text-sm leading-relaxed" style={{ color: "var(--dim)" }}>Sold it or traded it away? Mark it here — it moves to <strong style={{ color: "var(--text)" }}>Previously Owned</strong> with its terms, leaves the totals immediately, and is never hard-deleted.</p>
       <button onClick={() => setOpen(true)} aria-label={`Mark ${card.name} as sold or traded away`} className="touch-target mt-2 rounded-full px-4 py-2 text-sm font-bold border" style={{ borderColor: "var(--sell)", color: "var(--sell)" }}>Mark sold / traded away</button></div>}
       {open && (
@@ -2033,7 +2086,7 @@ function ScoutSetupForm({ scoutName, config, busy, onSave }: { scoutName: string
   const inputCls = "touch-target rounded-full px-4 py-2 text-sm outline-none w-full min-w-0";
   const inputStyle = { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" } as const;
   const toggleIn = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (g: string) => setter(prev => prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]);
-  const chip = (on: boolean) => on ? { background: "var(--accent)", color: "#1a0b36", borderColor: "var(--accent)" } : { borderColor: "var(--hairline)", color: "var(--dim)" };
+  const chip = (on: boolean) => on ? { background: "var(--accent)", color: "var(--ink-on-fill)", borderColor: "var(--accent)" } : { borderColor: "var(--hairline)", color: "var(--dim)" };
   const chipBtn = "touch-target rounded-full px-3 py-1.5 text-xs font-bold border";
   const groupLabel = "text-xs font-bold";
   return (
@@ -2111,7 +2164,7 @@ function ScoutSetupForm({ scoutName, config, busy, onSave }: { scoutName: string
         <label className="grid gap-1 text-xs font-bold" style={{ color: "var(--dim)" }}>Marketplace scope
           <input aria-label={`${scoutName} marketplace scope`} value={markets} onChange={e => setMarkets(e.target.value)} placeholder="Default — its territory" className={inputCls} style={inputStyle} /></label>
       </div>
-      <div><button type="submit" disabled={busy} aria-label={`Save setup for ${scoutName}`} className="touch-target rounded-full px-5 py-2.5 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36" }}>Save setup</button></div>
+      <div><button type="submit" disabled={busy} aria-label={`Save setup for ${scoutName}`} className="touch-target rounded-full px-5 py-2.5 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Save setup</button></div>
     </form>
   );
 }
@@ -2161,7 +2214,7 @@ function RawGraduateForm({ card, busy, onGraduate, onCancel }: { card: RawCardT;
           <input aria-label={`Cert number for ${card.name}`} value={cert} onChange={e => setCert(e.target.value)} placeholder="Cert #" className={inputCls} style={inputStyle} /></label>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || !grade.trim() || !cert.trim()} aria-label={`Confirm graduation of ${card.name} into the graded collection`} className="touch-target rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36" }}>Graduate into Collection</button>
+        <button type="submit" disabled={busy || !grade.trim() || !cert.trim()} aria-label={`Confirm graduation of ${card.name} into the graded collection`} className="touch-target rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Graduate into Collection</button>
         <button type="button" onClick={onCancel} aria-label={`Cancel graduation of ${card.name}`} className="touch-target rounded-full px-4 py-2 text-xs font-bold" style={{ border: "1px solid var(--border)", color: "var(--dim)" }}>Cancel</button>
       </div>
     </form>
@@ -2219,7 +2272,7 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
           <select aria-label="Filter raw cards by binder" value={binderFilter} onChange={e => setBinderFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Binder: All</option><option value="1">Binder: 1</option><option value="2">Binder: 2</option></select>
           <select aria-label="Filter raw cards by advisor call" value={callFilter} onChange={e => setCallFilter(e.target.value)} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="All">Call: All</option><option value="HOLD">Call: HOLD</option><option value="SELL">Call: SELL</option><option value="TRIM">Call: TRIM</option><option value="WATCH">Call: WATCH</option></select>
           <select aria-label="Sort raw cards" value={sort} onChange={e => setSort(e.target.value as "value" | "valueAsc" | "name")} className="rounded-full px-3 py-2 text-sm" style={{ border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}><option value="value">Sort: Value ↓</option><option value="valueAsc">Sort: Value ↑</option><option value="name">Sort: Name A–Z</option></select>
-          <button type="button" aria-pressed={candidatesOnly} aria-label="Grade candidates lens — only raw cards worth at least 20 dollars per copy" onClick={() => setCandidatesOnly(!candidatesOnly)} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={candidatesOnly ? { background: "var(--accent)", color: "#1a0b36", border: "1px solid var(--accent)" } : { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>Grade candidates ≥ $20{totals.candidatesCount > 0 ? ` (${totals.candidatesCount})` : ""}</button>
+          <button type="button" aria-pressed={candidatesOnly} aria-label="Grade candidates lens — only raw cards worth at least 20 dollars per copy" onClick={() => setCandidatesOnly(!candidatesOnly)} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={candidatesOnly ? { background: "var(--accent)", color: "var(--ink-on-fill)", border: "1px solid var(--accent)" } : { border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>Grade candidates ≥ $20{totals.candidatesCount > 0 ? ` (${totals.candidatesCount})` : ""}</button>
           <span className="text-xs" style={{ color: "var(--dim)" }}>{visible.length} of {counted.length} rows shown</span>
         </div>
       </div>
@@ -2253,7 +2306,7 @@ function RawCollectionView({ cards, totals, search, setSearch, sort, setSort, ca
 
       {history.length > 0 && (
         <section aria-label="Raw history — graduated, sold and traded raw cards" className="mt-6">
-          <h3 className="quiet-panel font-display text-base font-bold inline-block px-4 py-2">Raw history — no longer in the binders</h3>
+          <h2 className="quiet-panel font-display text-base font-bold inline-block px-4 py-2">Raw history</h2>
           <div className="mt-2 quiet-panel overflow-hidden">
             {history.map((c, idx) => (
               <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-label={`Open raw detail page for ${c.name} — ${RAW_STATUS_LABEL[c.status] ?? c.status}`} className="zebra-row w-full text-left px-4 py-2.5 flex flex-wrap justify-between gap-2 text-sm" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)", background: "transparent" }}>
@@ -2301,7 +2354,7 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
       <div className="mt-6 sm:mt-8 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="kicker" style={{ color: "var(--accent-ink)" }}>Raw · Ungraded · Binder {card.binder}</p>
-          <h3 className="font-display text-3xl font-bold mt-1.5">{card.name}</h3>
+          <h2 className="font-display text-3xl font-bold mt-1.5">{card.name}</h2>
           <p className="text-sm" style={{ color: "var(--dim)" }}>{card.printing} · {rawSectionLabel(card.section)} · {card.language} · {card.rarity}{card.quantity > 1 ? ` · ×${card.quantity} copies` : ""}</p>
         </div>
         <div className="shrink-0 flex flex-col items-end">
@@ -2326,7 +2379,7 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
               produced it (server-side rawAdvisor), as pros/cons. */}
           <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Decision for ${card.name}: ${card.advisorCall} — rubric factors`}>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="kicker" style={{ color: "var(--faint)" }}>Decision</p>
+              <h3 className="kicker" style={{ color: "var(--faint)" }}>Decision</h3>
               <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: callColor(card.advisorCall), color: "var(--ink-on-fill)" }}>{card.advisorCall}</span>
             </div>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -2345,12 +2398,12 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
               cost is recorded for raw binder cards, so no P&L is
               computed or implied. */}
           <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Cost basis for ${card.name}`}>
-            <p className="kicker" style={{ color: "var(--faint)" }}>Cost basis</p>
+            <h3 className="kicker" style={{ color: "var(--faint)" }}>Cost basis</h3>
             <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--dim)" }}><strong style={{ color: "var(--text)" }}>No cost on file.</strong> Unrealized P&amp;L can&apos;t be computed for this card until a cost is recorded — nothing is estimated or back-filled.</p>
           </div>
           {/* Lifecycle — moved here from the raw list (owner, Oct 15). */}
           <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Lifecycle for ${card.name} — grading, sold, traded`}>
-            <p className="kicker" style={{ color: "var(--faint)" }}>Lifecycle</p>
+            <h3 className="kicker" style={{ color: "var(--faint)" }}>Lifecycle</h3>
             <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>Status: <strong style={{ color: "var(--text)" }}>{RAW_STATUS_LABEL[card.status] ?? card.status}</strong>{card.status === "graduated" && card.graduatedCert ? <> — graduated into the graded Collection, cert <span className="num">{card.graduatedCert}</span></> : ""}</p>
             {error && <p className="mt-2 rounded-xl px-3 py-2 text-sm" role="alert" style={{ background: "var(--surface-2)", border: "1px solid var(--sell)", color: "var(--sell)" }}>{error}</p>}
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -2369,8 +2422,8 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
             {showGraduate && card.status === "sent_to_grading" && <RawGraduateForm card={card} busy={busy} onCancel={() => setShowGraduate(false)} onGraduate={(id, grader, grade, cert) => { onGraduate(id, grader, grade, cert); setShowGraduate(false); }} />}
           </div>
           {card.variantFlag && (
-            <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Variant question for ${card.name}`} style={{ borderColor: "rgba(217,164,65,0.4)" }}>
-              <p className="kicker" style={{ color: "var(--faint)" }}>Verify variant</p>
+            <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Variant question for ${card.name}`} style={{ borderColor: "color-mix(in srgb, var(--gold) 40%, transparent)" }}>
+              <h3 className="kicker" style={{ color: "var(--faint)" }}>Verify variant</h3>
               <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>{card.valueNote || "A variant question is open on this printing — it is priced as the cheaper variant until the copy in the binder is checked."}</p>
             </div>
           )}
@@ -2386,7 +2439,7 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
              honest insufficient state renders — no invented range. */}
       <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Forecast for ${card.name} — raw basis value ranges`}>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="kicker" style={{ color: "var(--faint)" }}>🔮 Forecast — raw basis ranges</p>
+          <h3 className="kicker" style={{ color: "var(--faint)" }}>Forecast</h3>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ border: "1px solid var(--hairline)", color: "var(--dim)" }}>Model fc-v1-raw · raw basis</span>
         </div>
         {forecast && forecast.state === "open" ? (
@@ -2413,7 +2466,7 @@ function RawDetailPage({ card, busy, error, backRef, onBack, onStatus, onGraduat
              revaluation, each labeled with its raw-market source. */}
       {pricePoints && pricePoints.length > 0 && (
         <div className="quiet-panel mt-4 p-4 sm:p-5">
-          <p className="kicker" style={{ color: "var(--faint)" }}>Raw price history</p>
+          <h3 className="kicker" style={{ color: "var(--faint)" }}>Raw price history</h3>
           <div className="mt-1.5">
             {[...pricePoints].sort((a, b) => b.recordedOn.localeCompare(a.recordedOn)).map((p, idx) => (
               <p key={`${p.recordedOn}-${p.priceUsd}-${idx}`} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 text-sm" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)" }}>
@@ -3237,8 +3290,8 @@ export function App() {
     return first.totalUsd > 0 ? Math.round(((last.totalUsd - first.totalUsd) / first.totalUsd) * 1000) / 10 : null;
   }, [data]);
 
-  if (q.isPending) return <div className="min-h-screen px-5 py-16 text-center" style={{ background: "var(--bg)", color: "var(--dim)" }}>Opening the vault…</div>;
-  if (q.error || !data) return <div className="min-h-screen px-5 py-16 text-center" style={{ background: "var(--bg)" }}><p className="font-semibold" style={{ color: "var(--text)" }}>Couldn’t load the portfolio</p><button onClick={() => q.refetch()} className="mt-4 rounded-full px-5 py-2 text-sm font-semibold" style={{ background: "var(--accent)", color: "#1a0b36" }}>Retry</button></div>;
+  if (q.isPending) return <VaultSkeleton />;
+  if (q.error || !data) return <div className="min-h-screen px-5 py-16 text-center" style={{ background: "var(--bg)" }}><p className="font-semibold" style={{ color: "var(--text)" }}>Couldn’t load the portfolio</p><button onClick={() => q.refetch()} className="mt-4 rounded-full px-5 py-2 text-sm font-semibold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Retry</button></div>;
 
   const todPhase: TodPhase = todPhaseFor(todNow);
   const todPanel = TOD_PANEL[todPhase];
@@ -3311,7 +3364,7 @@ export function App() {
           <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
             <option>Watching</option><option>Bought</option><option>Pass</option>
           </select>
-          <button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-xs font-bold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "rgba(200,64,42,0.08)" }}>Pass ✕</button>
+          <button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-xs font-bold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "color-mix(in srgb, var(--sell) 8%, transparent)" }}>Pass ✕</button>
         </div>
         {renderWatchFields(w)}
         <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
@@ -3332,6 +3385,7 @@ export function App() {
 
   return (
     <div className="min-h-screen relative tod-root" data-phase={todPhase} data-density={density} data-ui-theme={uiTheme} data-launcher-open={launcherGroup ? "1" : "0"} data-event={todNow >= new Date("2026-10-01T00:00:00") && todNow <= new Date("2026-10-31T23:59:59") ? "halloween" : todNow.getMonth() === 10 ? "autumn" : todNow.getMonth() === 11 ? "snow" : "none"} data-tod-instant={todReduced ? "1" : "0"} style={{ color: "var(--text)", "--phase-edge": todPanel.edge, "--phase-glow": todPanel.glow } as CSSProperties}>
+      <a href="#content" className="skip-link" onClick={e => { e.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
       {/* BACKDROP (Oct 13, owner model): on every data surface the
           TOWN is the page backdrop — vapor sky up top, the full
           town scene anchored to the bottom, a scrim over the
@@ -3355,7 +3409,7 @@ export function App() {
       )}
       <SafeAreaTopScrim backgroundColor="transparent" />
       <main className="relative z-10 mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-8">
-        <h1 className="sr-only">Pokémon Card Dashboard — collection vault, live scout deals, market terminal and town</h1>
+        <h1 className="sr-only">The Graded Vault</h1>
         {/* WCAG live region: announces the headline state (pinned finds,
             stale demotions, alerts) without spamming — one summary string
             per data load. */}
@@ -3395,7 +3449,7 @@ export function App() {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <div className="order-1 flex items-center gap-2.5 shrink-0 min-w-0">
                 <PixelSlabLogo size={34} />
-                <p className="font-display font-semibold text-[17px] leading-none whitespace-nowrap" style={{ color: "var(--text)" }}>the owner&rsquo;s Graded Vault</p>
+                <p className="font-display font-semibold text-[17px] leading-none whitespace-nowrap" style={{ color: "var(--text)" }}>The Graded Vault</p>
               </div>
               <nav ref={surfaceNavRef} aria-label="Main navigation — groups" onKeyDown={onSurfaceNavKey} className="order-3 w-full min-w-0 lg:order-2 lg:w-auto lg:flex-1">
                 <ul className="flex items-center gap-1.5 justify-center overflow-visible pb-0">
@@ -3413,6 +3467,7 @@ export function App() {
             </div>
           </div>
         </div>
+        <span id="content" tabIndex={-1} />
         {/* ——— IN-SURFACE SUB-CHIPS — the active group's sections as a
                quiet row INSIDE the surface, below the bar (not part of
                the bar). Hidden while Show Mode or the card detail page
@@ -3524,7 +3579,7 @@ export function App() {
             <div className="mt-6 sm:mt-8 flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="kicker" style={{ color: "var(--accent-ink)" }}>{selected.grader} {selected.grade} · Cert {selected.cert}</p>
-                <h3 className="font-display text-3xl font-bold mt-1.5">{selected.name}</h3>
+                <h2 className="font-display text-3xl font-bold mt-1.5">{selected.name}</h2>
                 <p className="text-sm" style={{ color: "var(--dim)" }}>{selected.year} · {selected.setName} #{selected.number} · {selected.era}</p>
               </div>
               <div className="shrink-0 flex flex-col items-end">
@@ -3570,11 +3625,11 @@ export function App() {
                 </div>
               </div>
               <div className="min-w-0">
-            {(() => { const rf = (data?.v2.rocket.holdingFlags ?? []).find(f => f.cert === selected.cert); return rf ? <div className="quiet-panel mt-4 px-3.5 py-2.5 text-sm leading-relaxed" style={{ borderColor: "rgba(212,58,47,0.45)" }}><p><strong style={{ color: "var(--sell)" }}>🚀 Rocket stress test:</strong></p><p className="mt-1">the cheapest live ask for this card is <strong className="num">{fmt(rf.bestAsk)}</strong> — <strong>▼ {rf.pctUnder.toFixed(1)}% under</strong> the held {fmt(rf.heldValue)} value. Asks are not sales; Rocket files it as an unconfirmed premium, not a verdict. See Risk for the full list.</p></div> : null; })()}
+            {(() => { const rf = (data?.v2.rocket.holdingFlags ?? []).find(f => f.cert === selected.cert); return rf ? <div className="quiet-panel mt-4 px-3.5 py-2.5 text-sm leading-relaxed" style={{ borderColor: "color-mix(in srgb, var(--sell) 45%, transparent)" }}><p><strong style={{ color: "var(--sell)" }}>🚀 Rocket stress test:</strong></p><p className="mt-1">the cheapest live ask for this card is <strong className="num">{fmt(rf.bestAsk)}</strong> — <strong>▼ {rf.pctUnder.toFixed(1)}% under</strong> the held {fmt(rf.heldValue)} value. Asks are not sales; Rocket files it as an unconfirmed premium, not a verdict. See Risk for the full list.</p></div> : null; })()}
             {(() => { const dec = decisionFor(selected, { verifiedSales: verifiedSales.length, changePct: cardSaleChange(selected.cert), sharePct: selected.effectiveUsd != null && base > 0 ? (selected.effectiveUsd / base) * 100 : null }); return (
               <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Decision for ${selected.name}: ${selected.advisorCall} — pros and cons`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="kicker" style={{ color: "var(--faint)" }}>Decision</p>
+                  <h3 className="kicker" style={{ color: "var(--faint)" }}>Decision</h3>
                   <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: callColor(selected.advisorCall), color: "var(--ink-on-fill)" }}>{selected.advisorCall}</span>
                 </div>
                 <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -3608,7 +3663,7 @@ export function App() {
               if (!spread && !pump && !pop && drafts.length === 0) return null;
               return (
                 <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Market signals for ${selected.name} — bid and ask, pump and pop, sell drafts`}>
-                  <p className="kicker" style={{ color: "var(--faint)" }}>⚖️ Market signals — bid/ask · pump/pop · sell drafts</p>
+                  <h3 className="kicker" style={{ color: "var(--faint)" }}>Market signals</h3>
                   <div className="mt-3 grid gap-2 text-sm">
                     {spread && (
                       <p className="rounded-xl px-3 py-2 leading-relaxed" style={{ background: "var(--surface-alt)" }}>
@@ -3622,12 +3677,12 @@ export function App() {
                     )}
                     {pump && (
                       <p className="rounded-xl px-3 py-2 leading-relaxed" style={{ background: "var(--surface-alt)" }}>
-                        <span className="flex flex-wrap items-center gap-2"><strong>Pump Detector:</strong> <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: pump.level === "High" ? "var(--sell)" : pump.level === "Watch" ? "var(--trim)" : "rgba(63,182,143,0.25)", color: pump.level === "High" || pump.level === "Watch" ? "var(--ink-on-fill)" : "var(--text)" }}>{pump.level.toUpperCase()} · {pump.score}</span></span>
+                        <span className="flex flex-wrap items-center gap-2"><strong>Pump Detector:</strong> <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: pump.level === "High" ? "var(--sell)" : pump.level === "Watch" ? "var(--trim)" : "color-mix(in srgb, var(--hold) 25%, transparent)", color: pump.level === "High" || pump.level === "Watch" ? "var(--ink-on-fill)" : "var(--text)" }}>{pump.level.toUpperCase()} · {pump.score}</span></span>
                         {pump.factors.length > 0 && <span className="block mt-1" style={{ color: "var(--dim)" }}>{pump.factors.join(" · ")}</span>}
                       </p>
                     )}
                     {pop && (
-                      <p className="rounded-xl px-3 py-2 leading-relaxed" style={{ background: pop.alert ? "rgba(224,90,58,0.10)" : "var(--surface-alt)", border: pop.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
+                      <p className="rounded-xl px-3 py-2 leading-relaxed" style={{ background: pop.alert ? "color-mix(in srgb, var(--sell) 10%, transparent)" : "var(--surface-alt)", border: pop.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
                         <strong>Pop dilution:</strong>
                         <span className="num block mt-1">pop {pop.popTotal.toLocaleString()}{pop.popGrade != null ? ` (grade pop ${pop.popGrade.toLocaleString()})` : ""}</span>
                         <span className="block" style={{ color: "var(--dim)" }}>{pop.velocityPct == null ? "Velocity: baseline only" : `Velocity: ${pop.velocityPct > 0 ? "+" : ""}${pop.velocityPct}%`}{pop.alert ? " · ⚠ ALERT — scarcity eroding" : ""} · recorded {pop.recordedAt}</span>
@@ -3672,7 +3727,7 @@ export function App() {
               return (
                 <div className="quiet-panel mt-4 p-4 sm:p-5" role="group" aria-label={`Forecast for ${selected.name} — value ranges from verified sales only`}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="kicker" style={{ color: "var(--faint)" }}>🔮 Forecast — verified-sales ranges</p>
+                    <h3 className="kicker" style={{ color: "var(--faint)" }}>Forecast</h3>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ border: "1px solid var(--hairline)", color: "var(--dim)" }}>Model fc-v1</span>
                   </div>
                   {fc.state === "open" && (
@@ -3690,7 +3745,7 @@ export function App() {
                     </div>
                   )}
                   {fc.state === "pump_suspended" && (
-                    <p className="mt-3 text-sm leading-relaxed rounded-xl px-3 py-2.5" style={{ background: "rgba(212,58,47,0.08)", border: "1px solid rgba(212,58,47,0.45)" }}><strong style={{ color: "var(--sell)" }}>Forecast suspended — pump risk.</strong> The Pump Detector flags this card High, so the model refuses to extrapolate it until the pattern settles. {fc.pumpReason ? <>Reason: {fc.pumpReason}.</> : null}</p>
+                    <p className="mt-3 text-sm leading-relaxed rounded-xl px-3 py-2.5" style={{ background: "color-mix(in srgb, var(--sell) 8%, transparent)", border: "1px solid color-mix(in srgb, var(--sell) 45%, transparent)" }}><strong style={{ color: "var(--sell)" }}>Forecast suspended — pump risk.</strong> The Pump Detector flags this card High, so the model refuses to extrapolate it until the pattern settles. {fc.pumpReason ? <>Reason: {fc.pumpReason}.</> : null}</p>
                   )}
                   {fc.state === "insufficient" && (
                     <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--dim)" }}><strong style={{ color: "var(--text)" }}>Insufficient signal.</strong> Not enough recent verified sales to publish an honest range — a forecast needs at least 3 verified sold comps in the last 180 days, with the latest no more than 90 days old. Rather than guess, this card carries no range until the evidence exists.</p>
@@ -3794,7 +3849,7 @@ export function App() {
                 the server action stays dormant. */}
             {selectedSales.length > 0 && (
               <div className="quiet-panel mt-4 p-4 sm:p-5">
-                <p className="kicker" style={{ color: "var(--faint)" }}>Recent sales</p>
+                <h3 className="kicker" style={{ color: "var(--faint)" }}>Recent sales</h3>
                 <div className="mt-1.5">
                   {[...selectedSales].sort((a, b) => b.saleDate.localeCompare(a.saleDate) || b.id - a.id).map((s, idx) => (
                     <p key={s.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 text-sm" style={{ borderTop: idx === 0 ? "none" : "1px solid var(--hairline)" }}>
@@ -3846,7 +3901,7 @@ export function App() {
             <div className="min-w-0 lg:pr-8">
               <div className="mb-4 md:hidden"><DemoChip changes={demoChanges} onReset={resetDemo} /></div>
               <p className="kicker" style={{ color: "var(--accent-ink)" }}>Total collection value</p>
-              <h1 className="num font-display text-[52px] leading-none font-bold mt-3 sm:text-7xl" style={{ letterSpacing: "-0.02em" }}>{fmt(data.totals.combinedTotal)}</h1>
+              <p className="num font-display text-[52px] leading-none font-bold mt-3 sm:text-7xl" style={{ letterSpacing: "-0.02em" }}>{fmt(data.totals.combinedTotal)}</p>
               {/* Gain/loss lives HERE now (Oct 9 redesign — moved out of
                   the top bar): the ▲/▼ signed % vs first snapshot sits
                   directly under the big portfolio value in this left
@@ -4016,10 +4071,9 @@ export function App() {
         <section aria-label="Scout sweeps and team" className="quiet-panel mt-5 p-5 sm:p-6" style={vis(inGroup("scouts", "league"))}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[220px]">
-              <p className="kicker" style={{ color: "var(--accent-ink)" }}>🐾 Scouts &amp; sweeps</p>
-              <p className="text-sm mt-1 max-w-2xl" style={{ color: "var(--dim)" }}>The scouts roam the town ground at the foot of the page — on the grass, never over the data. Every kept finding lives in the <strong style={{ color: "var(--text)" }}>Findings Ledger</strong> (Deals › Ledger); pinned deals sit in its Live segment.</p>
+              <SectionHead title="Scouts" info={<>Scouts hunt listings for your watchlist. What they find goes to Deals, then Ledger.</>} />
             </div>
-            <button onClick={() => sweepMut.mutate()} disabled={sweepMut.isPending} aria-live="polite" className="touch-target rounded-full px-4 py-2 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "#1a0b36", minWidth: 208 }}>{sweepMut.isPending ? "Sweeping…" : sweepMut.isError ? "Couldn’t connect" : sweepMut.isSuccess ? "Demo: live hunts are off" : "🐾 Sweep now"}</button>
+            <button onClick={() => sweepMut.mutate()} disabled={sweepMut.isPending} aria-live="polite" className="touch-target rounded-full px-4 py-2 text-sm font-bold disabled:opacity-50" style={{ background: "var(--accent)", color: "var(--ink-on-fill)", minWidth: 208 }}>{sweepMut.isPending ? "Sweeping…" : sweepMut.isError ? "Couldn’t connect" : sweepMut.isSuccess ? "Demo: live hunts are off" : "Run scout sweep"}</button>
           </div>
 
           {/* Sweep log — collapsible (same pattern as Change log): collapsed
@@ -4097,12 +4151,12 @@ export function App() {
                                   setApplyDraft({ scoutId: x.scoutId, nonce: Date.now(), cfg: draft });
                                   setSetupScoutId(x.scoutId);
                                   setApplyPickFor(null);
-                                }} aria-label={`Apply suggestion ${sg.label} to ${x.name}`} className="touch-target rounded-full px-3 py-1.5 text-xs font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>{x.emoji} {x.name}</button>
+                                }} aria-label={`Apply suggestion ${sg.label} to ${x.name}`} className="touch-target rounded-full px-3 py-1.5 text-xs font-bold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>{x.emoji} {x.name}</button>
                               ))}
                               <button onClick={() => setApplyPickFor(null)} aria-label="Cancel applying suggestion" className="touch-target rounded-full px-3 py-1.5 text-xs font-bold border" style={{ borderColor: "var(--hairline)", color: "var(--dim)" }}>Cancel</button>
                             </div>
                           ) : (
-                            <button onClick={() => setApplyPickFor(sg.signature)} aria-label={`Apply suggestion ${sg.label} to a scout`} className="touch-target mt-2 rounded-full px-4 py-2 text-xs font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>Apply to a scout →</button>
+                            <button onClick={() => setApplyPickFor(sg.signature)} aria-label={`Apply suggestion ${sg.label} to a scout`} className="touch-target mt-2 rounded-full px-4 py-2 text-xs font-bold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Apply to a scout →</button>
                           )}
                         </article>
                       ))}
@@ -4118,7 +4172,7 @@ export function App() {
               The separate setup section below is gone; the form
               lives behind each card's Set up / Edit button. Status prose
               and stat lines no longer render on the cards. */}
-          <div className="mt-5 pt-5 grid gap-3" style={{ borderTop: "1px solid var(--hairline)" }} aria-label="Scout list">
+          <div className="mt-5 pt-5 grid gap-4 lg:grid-cols-2 items-start" style={{ borderTop: "1px solid var(--hairline)" }} aria-label="Scout list">
             {data.scouts.map(s => {
               const isRocket = s.scoutId === "rocket";
               const cfg = (data.scoutConfigs ?? []).find(c => c.scoutId === s.scoutId) ?? { scoutId: s.scoutId, isActive: true, focusGroups: [] as string[], ceilingUsd: null, tier1DiscountPct: null, marketplaces: "", hasSavedConfig: false, eras: [] as string[], cardTypes: [] as string[], graders: [] as string[], gradeBand: "any", floorUsd: null, popCeiling: null, momentumOnly: false, forecastUpsideOnly: false, liquidMinSales: null, dealShapes: [] as string[] };
@@ -4126,11 +4180,11 @@ export function App() {
               const tracksLine = isRocket ? s.territory : scoutTracksTokens(cfg, s.territory);
               const open = setupScoutId === s.scoutId;
               return (
-              <article key={s.scoutId} aria-label={`${s.name} scout`} className="rounded-2xl p-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
+              <article key={s.scoutId} aria-label={`${s.name} scout`} className={`rounded-2xl p-4${isRocket || open ? " lg:col-span-2" : ""}`} style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
                 <div className="flex items-center gap-3">
                   <ScoutAvatar scout={s} size={52} />
                   <div className="flex-1 min-w-0">
-                    <p className="font-display font-bold text-base leading-tight">{s.name}</p>
+                    <h3 className="font-display font-bold text-base leading-tight">{s.name}</h3>
                     <p className="text-sm leading-snug mt-0.5" style={{ color: "var(--dim)" }}>{tracksLine}</p>
                     {!isRocket && !hasSaved && <p className="text-xs mt-0.5" style={{ color: "var(--faint)" }}>Default setup</p>}
                     {!isRocket && hasSaved && !cfg.isActive && <p className="text-xs mt-0.5" style={{ color: "var(--faint)" }}>Off — not hunting</p>}
@@ -4142,7 +4196,7 @@ export function App() {
                     {hasSaved ? (
                       <button onClick={() => setSetupScoutId(open ? null : s.scoutId)} aria-expanded={open} aria-label={open ? `Close edit for ${s.name}` : `Edit scout ${s.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>{open ? "Close" : "Edit scout"}</button>
                     ) : (
-                      <button onClick={() => setSetupScoutId(open ? null : s.scoutId)} aria-expanded={open} aria-label={open ? `Close setup for ${s.name}` : `Set up scout ${s.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>{open ? "Close" : "Set up scout"}</button>
+                      <button onClick={() => setSetupScoutId(open ? null : s.scoutId)} aria-expanded={open} aria-label={open ? `Close setup for ${s.name}` : `Set up scout ${s.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>{open ? "Close" : "Set up scout"}</button>
                     )}
                   </div>
                 )}
@@ -4160,13 +4214,11 @@ export function App() {
         <div className="v2-hub" data-tab={v2Tab}>
         {/* ——— V2 SHOW MODE — phone-first slab scanner companion ——— */}
         <section id="v2-show" aria-label="Show Mode — quick lookup for card shows" className="quiet-panel dex-bezel mt-8 p-4 sm:p-6 scroll-mt-24">
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>📟 Show Mode — slab scanner companion</p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">One-screen verdict, in person</h2>
-          <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Type a cert number or a card name / grade — or tap <strong style={{ color: "var(--text)" }}>📷 Scan slab</strong> and photograph the label: OCR reads the cert number, grader and grade, and the QR code is decoded when your phone supports it. The verdict still uses only tracked dashboard data, and no invented results for untracked cards. The photo is processed in memory only and never saved.</p>
+          <SectionHead title="Scan a slab" info={<>Photograph the label, or type a cert number or card name. The scan reads the cert, grader and grade. Results come only from cards tracked here. The photo is read in memory and never saved.</>} />
           <div className="mt-3 flex flex-col sm:flex-row gap-2">
-            <input aria-label="Show Mode search — cert number or card name" value={showQ} onChange={e => { setShowQ(e.target.value); setShowCert(null); }} placeholder="Cert # (e.g. DEMO-1002) or card name…" className="touch-target flex-1 rounded-full px-4 py-3 text-base outline-none" style={{ border: "1px solid var(--accent)", background: "var(--surface)", color: "var(--text)" }} />
+            <input aria-label="Show Mode search — cert number or card name" value={showQ} onChange={e => { setShowQ(e.target.value); setShowCert(null); }} placeholder="Cert number or card name" className="touch-target flex-1 rounded-full px-4 py-3 text-base outline-none" style={{ border: "1px solid var(--accent)", background: "var(--surface)", color: "var(--text)" }} />
             <input ref={scanInputRef} type="file" accept="image/*" capture="environment" aria-label="Take or choose a slab label photo to scan" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void handleScanFile(f); }} />
-            <button onClick={() => scanInputRef.current?.click()} disabled={scanBusy} aria-label="Scan a slab with your camera — photographs the cert number and QR code" className="touch-target rounded-full px-5 py-3 text-sm font-black" style={{ background: "var(--accent)", color: "#1a0b36", opacity: scanBusy ? 0.6 : 1 }}>{scanBusy ? "⏳ Reading…" : "📷 Scan slab"}</button>
+            <button onClick={() => scanInputRef.current?.click()} disabled={scanBusy} aria-label="Scan a slab with your camera — photographs the cert number and QR code" className="touch-target rounded-full px-5 py-3 text-sm font-black" style={{ background: "var(--accent)", color: "var(--ink-on-fill)", opacity: scanBusy ? 0.6 : 1 }}>{scanBusy ? "⏳ Reading…" : "📷 Scan slab"}</button>
             <button onClick={() => { setShowQ(""); setShowCert(null); setScanResult(null); setScanError(null); }} aria-label="Clear Show Mode search" className="touch-target rounded-full px-5 py-3 text-sm font-bold border" style={{ borderColor: "var(--border)", color: "var(--dim)" }}>Clear</button>
           </div>
           {(scanBusy || scanError || scanResult) && (
@@ -4189,7 +4241,7 @@ export function App() {
                       {scanResult.extracted.visibleText && <p className="text-xs mt-1.5" style={{ color: "var(--faint)" }}>Label text read: “{scanResult.extracted.visibleText.slice(0, 180)}”</p>}
                       <div className="mt-2.5 flex flex-wrap gap-2">
                         {scanResult.matches.length > 1 || scanResult.status === "matched_name" ? scanResult.matches.map(m => (
-                          <button key={m.cert} onClick={() => applyScanCert(m.cert)} aria-label={`Load verdict for scanned match ${m.name} cert ${m.cert}`} className="touch-target rounded-full px-3.5 py-2 text-xs font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>{m.relation === "owned" ? "✓ Owned" : "👀 Watchlist"} · {m.name} · cert {m.cert}</button>
+                          <button key={m.cert} onClick={() => applyScanCert(m.cert)} aria-label={`Load verdict for scanned match ${m.name} cert ${m.cert}`} className="touch-target rounded-full px-3.5 py-2 text-xs font-bold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>{m.relation === "owned" ? "✓ Owned" : "👀 Watchlist"} · {m.name} · cert {m.cert}</button>
                         )) : null}
                         {scanResult.status === "not_tracked" && scanResult.certCandidates.map(c => (
                           <button key={c} onClick={() => { setShowCert(null); setShowQ(c); }} aria-label={`Put scanned cert ${c} in the search to verify it`} className="touch-target rounded-full px-3.5 py-2 text-xs font-bold border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>Verify cert {c} in search</button>
@@ -4205,7 +4257,7 @@ export function App() {
           )}
           {(() => {
             const q = showQ.trim().toLowerCase();
-            if (!q) return <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>Try a cert you own (DEMO-1002), or a name like “Lugia”.</p>;
+            if (!q) return <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>Try DEMO-1002 or Lugia.</p>;
             const certHit = (data.cards ?? []).find(c => c.cert.toLowerCase() === q);
             const nameHits = (data.cards ?? []).filter(c => (c.name + " " + c.setName + " " + c.grader + " " + c.grade).toLowerCase().includes(q));
             const watchHits = (data.watchlist ?? []).filter(w => w.name.toLowerCase().includes(q));
@@ -4214,7 +4266,7 @@ export function App() {
             if (!chosen && watchHits.length === 0 && !passedHit) {
               const closest = (data.terminal ?? []).filter(t => t.name.toLowerCase().split(" ").some(tok => tok.length > 3 && q.includes(tok))).slice(0, 4);
               return (
-                <div className="mt-4 rounded-2xl p-4" style={{ background: "rgba(224,90,58,0.08)", border: "1px solid rgba(224,90,58,0.4)" }}>
+                <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--sell) 8%, transparent)", border: "1px solid color-mix(in srgb, var(--sell) 40%, transparent)" }}>
                   <p className="font-display text-xl font-bold">Not in tracked data — no verdict faked.</p>
                   <p className="text-sm mt-1" style={{ color: "var(--dim)" }}>“{showQ}” is not in the collection, watchlist, sales evidence or Market Terminal. Check the cert number, or try one of the closest tracked matches:</p>
                   {closest.length > 0 ? <ul className="mt-2 grid gap-1 text-sm">{closest.map(t => <li key={t.subjectKey}>• {t.name} — {t.gradeLabel} · market {fmt(t.marketUsd)} <span style={{ color: "var(--faint)" }}>({t.marketSource})</span></li>)}</ul> : <p className="text-sm mt-2" style={{ color: "var(--dim)" }}>No close tracked matches either.</p>}
@@ -4223,7 +4275,7 @@ export function App() {
             }
             return (
               <div className="mt-4 grid gap-3">
-                {passedHit && <p className="rounded-xl px-4 py-3 text-sm font-bold" style={{ background: "rgba(224,90,58,0.12)", border: "1px solid var(--sell)", color: "var(--sell)" }}>⛔ PASSED — you passed on “{passedHit}”. It stays hidden from suggestions by your rule; shown here only because you searched for it directly.</p>}
+                {passedHit && <p className="rounded-xl px-4 py-3 text-sm font-bold" style={{ background: "color-mix(in srgb, var(--sell) 12%, transparent)", border: "1px solid var(--sell)", color: "var(--sell)" }}>⛔ PASSED — you passed on “{passedHit}”. It stays hidden from suggestions by your rule; shown here only because you searched for it directly.</p>}
                 {nameHits.length > 1 && !certHit && (
                   <div className="flex flex-wrap gap-2">{nameHits.slice(0, 6).map(c => <button key={c.cert} onClick={() => setShowCert(c.cert)} aria-label={`Show verdict for ${c.name} cert ${c.cert}`} className="touch-target rounded-full px-3 py-2 text-xs font-bold border" style={{ borderColor: "var(--border)", color: "var(--text)" }}>{c.name} {c.grader} {c.grade} · {c.cert}</button>)}</div>
                 )}
@@ -4248,7 +4300,7 @@ export function App() {
                       </div>
                       {chosen.status === "active" && <p className="mt-3 text-sm"><strong>Advisor:</strong><br /><span style={{ color: callColor(chosen.advisorCall) }}>{chosen.advisorCall}</span> — {chosen.advisorReason.replace(/\s*\(vs [^)]*\)/g, "").split(/(?<=[.!])\s+/).filter(s => !/gengar prime|acquired via trade|you traded|traded away|the card you traded/i.test(s)).join(" ")}</p>}
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <button onClick={() => openCardDetail(chosen.cert)} aria-label={`Open full detail page for ${chosen.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>Full detail →</button>
+                        <button onClick={() => openCardDetail(chosen.cert)} aria-label={`Open full detail page for ${chosen.name}`} className="touch-target rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>Full detail →</button>
 
                       </div>
                     </article>
@@ -4270,9 +4322,7 @@ export function App() {
 
         {/* ——— V2 TRENCHES (B) ——— */}
         <section id="v2-trenches" aria-label="Trenches Mode — just-listed firehose" className="quiet-panel mt-8 p-4 sm:p-6 scroll-mt-24">
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>⚡ Trenches Mode</p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">Just-listed firehose</h2>
-          <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Newest first, matching your watchlist theses. One-tap <strong style={{ color: "var(--text)" }}>Keep / Pass / Closed · Ended / Open</strong> — Pass hides the card for good, and Closed / Ended files the listing as ended so it never comes back. Desktop keyboard: <strong style={{ color: "var(--text)" }}>K</strong> keep · <strong style={{ color: "var(--text)" }}>P</strong> pass · <strong style={{ color: "var(--text)" }}>E</strong> closed / ended · <strong style={{ color: "var(--text)" }}>O</strong> open (acts on the highlighted card while Trenches is on screen).</p>
+          <SectionHead title="Just listed" info={<>Newest first, matched to your watchlist. Pass hides a card for good. Ended files the listing as closed. Keys: K keep, P pass, E ended, O open.</>} />
           {trenchItems.length === 0 ? (
             <p className="mt-3 text-sm rounded-xl px-4 py-3" style={{ background: "var(--surface-2)", color: "var(--dim)" }}>Nothing just listed. Live hunts are off in the demo.</p>
           ) : (
@@ -4299,8 +4349,7 @@ export function App() {
 
         {/* ——— V2 INDICES + HEATMAP (E) ——— */}
         <section id="v2-indices" aria-label="Custom indices and portfolio heatmap" className="quiet-panel mt-8 p-4 sm:p-6 scroll-mt-24">
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>📈 Indices + Heatmap</p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">Your market, benchmarked</h2>
+          <SectionHead title="Market indices" />
           <div className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className="rounded-2xl p-4" style={{ background: "var(--surface-2)", border: "1px solid var(--hairline)" }}>
               <h3 className="font-display font-bold">Portfolio index</h3>
@@ -4366,14 +4415,12 @@ export function App() {
 
         {/* ——— V2 PUMP DETECTOR + POP DILUTION (C) ——— */}
         <section id="v2-risk" aria-label="Pump Detector and population dilution" className="quiet-panel mt-8 p-4 sm:p-6 scroll-mt-24">
-          <p className="kicker" style={{ color: "var(--sell)" }}>🛡 Pump Detector + Pop Dilution</p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">Manipulation risk, in plain words</h2>
-          <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Scored from single-print spike vs median comp, comp dispersion, source quality and volume thinness. Green/red here mean risk states only.</p>
+          <SectionHead title="Manipulation risk" info={<>Scored from one-off price spikes, spread between sales, source quality and thin volume. Green and red mean risk here, not gain or loss.</>} />
           <div className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className="grid gap-2 content-start">
               {(v2?.pump ?? []).slice(0, 8).map(p => (
                 <article key={p.cert} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: p.level === "High" ? "1.5px solid var(--sell)" : "1px solid var(--hairline)" }}>
-                  <p className="flex flex-wrap items-baseline gap-2 text-sm"><strong className="flex-1 min-w-[170px]">{p.name}</strong><span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: p.level === "High" ? "var(--sell)" : p.level === "Watch" ? "var(--trim)" : "rgba(63,182,143,0.25)", color: p.level === "High" || p.level === "Watch" ? "var(--ink-on-fill)" : "var(--text)" }}>{p.level.toUpperCase()} · {p.score}</span><DeltaChip value={cardSaleChange(p.cert)} /></p>
+                  <p className="flex flex-wrap items-baseline gap-2 text-sm"><strong className="flex-1 min-w-[170px]">{p.name}</strong><span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: p.level === "High" ? "var(--sell)" : p.level === "Watch" ? "var(--trim)" : "color-mix(in srgb, var(--hold) 25%, transparent)", color: p.level === "High" || p.level === "Watch" ? "var(--ink-on-fill)" : "var(--text)" }}>{p.level.toUpperCase()} · {p.score}</span><DeltaChip value={cardSaleChange(p.cert)} /></p>
                   <ul className="mt-1.5 grid gap-0.5 text-sm" style={{ color: "var(--dim)" }}>{p.factors.map(f => <li key={f}>• {f}</li>)}</ul>
                 </article>
               ))}
@@ -4383,7 +4430,7 @@ export function App() {
               <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>PSA pop tracked across refreshes. Sample figures. Alerts at &gt;10% growth in 30 days.</p>
               <div className="mt-3 grid gap-2">
                 {(v2?.pops ?? []).map(p => (
-                  <p key={p.cert} className="rounded-xl px-3 py-2.5 text-sm" style={{ background: p.alert ? "rgba(224,90,58,0.10)" : "var(--surface-alt)", border: p.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
+                  <p key={p.cert} className="rounded-xl px-3 py-2.5 text-sm" style={{ background: p.alert ? "color-mix(in srgb, var(--sell) 10%, transparent)" : "var(--surface-alt)", border: p.alert ? "1px solid var(--sell)" : "1px solid transparent" }}>
                     <strong>{p.cardName}</strong><br /><span className="num">{p.popGrade === p.popTotal ? "grade pop" : "pop"} {p.popTotal.toLocaleString()}{p.popGrade != null && p.popGrade !== p.popTotal ? ` (grade pop ${p.popGrade.toLocaleString()})` : ""}</span><br />
                     <span style={{ color: "var(--dim)" }}>{p.velocityPct == null ? "Velocity: baseline only" : `Velocity: ${p.velocityPct > 0 ? "+" : ""}${p.velocityPct}%`} {p.alert ? "· ⚠ ALERT — scarcity eroding" : ""} · recorded {p.recordedAt}</span>
                   </p>
@@ -4392,7 +4439,7 @@ export function App() {
             </div>
           </div>
           {/* ——— Round 4: Team Rocket holding stress tests ——— */}
-          <div className="mt-4 rounded-2xl p-4" style={{ background: "rgba(212,58,47,0.07)", border: "1px solid rgba(212,58,47,0.45)" }}>
+          <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--sell) 7%, transparent)", border: "1px solid color-mix(in srgb, var(--sell) 45%, transparent)" }}>
             <p className="font-display font-bold">🚀 Team Rocket — holding stress tests <span className="text-xs font-sans font-semibold" style={{ color: "var(--dim)" }}>(adversarial view · Rocket never pins, never recommends buying or selling)</span></p>
             <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>Rocket hunts the cheapest LIVE copy of every card you hold. When the cheapest live ask undercuts a held value by more than 8%, the premium is flagged as unconfirmed by the live market — asks are not sales, but the flag also feeds the Pump Detector above as a labelled input signal.</p>
             {(v2?.rocket.holdingFlags ?? []).length > 0 ? (
@@ -4420,7 +4467,7 @@ export function App() {
             <summary className="cursor-pointer font-display font-bold min-h-[44px] flex items-center" aria-label="Scout field journal — expand for the latest in-character shift logs">📓 Scout Field Journal — latest shift per scout <span className="text-xs font-sans font-normal ml-2" style={{ color: "var(--dim)" }}>(generated only from each scout's logged sweep records — the data wins over the diary, always)</span></summary>
             <div className="mt-2 grid gap-2.5">
               {(v2?.journal ?? []).map(j => (
-                <article key={j.scoutId + j.date} className="rounded-xl px-3.5 py-3" style={{ background: j.scoutId === "rocket" ? "rgba(212,58,47,0.08)" : "var(--surface-alt)", border: j.scoutId === "rocket" ? "1px dashed rgba(212,58,47,0.55)" : "1px solid transparent" }}>
+                <article key={j.scoutId + j.date} className="rounded-xl px-3.5 py-3" style={{ background: j.scoutId === "rocket" ? "color-mix(in srgb, var(--sell) 8%, transparent)" : "var(--surface-alt)", border: j.scoutId === "rocket" ? "1px dashed color-mix(in srgb, var(--sell) 55%, transparent)" : "1px solid transparent" }}>
                   <p className="text-sm font-bold">{j.title} <span className="num text-xs font-semibold" style={{ color: "var(--dim)" }}>· {j.date}</span></p>
                   <p className="text-sm mt-1 leading-relaxed" style={{ color: "var(--dim)" }}>{j.body}</p>
                   {j.links.length > 0 && <p className="mt-1.5 flex flex-wrap gap-2">{j.links.map(l => <a key={l.href + l.label} href={l.href} className="text-xs font-bold underline underline-offset-2" style={{ color: "var(--accent-ink)" }}>{l.label} →</a>)}</p>}
@@ -4433,13 +4480,11 @@ export function App() {
 
         {/* ——— V2 BID/ASK + EXIT DESK (G) ——— */}
         <section id="v2-exit" aria-label="Bid ask spread board" className="quiet-panel mt-8 p-4 sm:p-6 scroll-mt-24">
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>⚖️ Bid/Ask Board</p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">The sell side, with receipts</h2>
-          <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Every figure is source-labeled: <strong style={{ color: "var(--text)" }}>ask = active listing</strong>, <strong style={{ color: "var(--text)" }}>bid = live auction state</strong>, <strong style={{ color: "var(--text)" }}>sale = verified comp</strong>. Wide spread or no bids = liquidity warning.</p>
+          <SectionHead title="Bid and ask" info={<>Ask is an active listing. Bid is a live auction. Sale is a verified sold price. A wide spread, or no bids, is a liquidity warning.</>} />
           <div className="mt-4 grid gap-2.5">
             {(v2?.spreads ?? []).map(s => (
-              <article key={s.key} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: s.warning ? "1px solid rgba(224,90,58,0.5)" : "1px solid var(--hairline)", position: "relative", overflow: "hidden" }}>
-                {s.bestAsk != null && s.lastSale != null && s.lastSale > 0 && <div aria-hidden style={{ position: "absolute", inset: 0, width: `${Math.min(100, (s.bestAsk / s.lastSale) * 100)}%`, background: "rgba(217,164,65,0.07)", pointerEvents: "none" }} />}
+              <article key={s.key} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: s.warning ? "1px solid color-mix(in srgb, var(--sell) 50%, transparent)" : "1px solid var(--hairline)", position: "relative", overflow: "hidden" }}>
+                {s.bestAsk != null && s.lastSale != null && s.lastSale > 0 && <div aria-hidden style={{ position: "absolute", inset: 0, width: `${Math.min(100, (s.bestAsk / s.lastSale) * 100)}%`, background: "color-mix(in srgb, var(--gold) 7%, transparent)", pointerEvents: "none" }} />}
                 <p className="relative font-semibold text-sm">{s.name} <span className="font-normal" style={{ color: "var(--dim)" }}>· {s.gradeLabel}</span></p>
                 <div className="relative mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm">
                   <span>Ask <span style={{ color: "var(--faint)" }}>(listing)</span>: <strong className="num">{fmt(s.bestAsk)}</strong></span>
@@ -4456,9 +4501,8 @@ export function App() {
 
         {/* ——— NPC TOWN MARKET — training range ——— */}
         <section id="v2-npc" aria-label="NPC town market — simulated dealer offers from real market data" className="slab mt-8 p-4 sm:p-6 scroll-mt-24">
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>🏪 Town Market — TRAINING RANGE</p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">NPC vendors — spot the deal, spot the rip-off</h2>
-          <p className="mt-2 rounded-xl px-4 py-3 text-sm font-semibold leading-relaxed" style={{ background: "rgba(217,164,65,0.10)", border: "1px solid var(--accent)", color: "var(--text)" }}>NPC prices are SIMULATED from real market data — not real listings. The real market value and % vs market sit next to every NPC ask. Any action links out to a real marketplace search for that card. Passed items may reappear as NPC shop stock — still never as real suggestions.</p>
+          <SectionHead title="Town market" info={<>A training range. Vendor asks are simulated from the sample market values, never real listings, and nothing here can be bought. Stock rotates every two hours. Passed cards can reappear as vendor stock.</>} />
+          <p className="mt-2 inline-flex rounded-full px-3 py-1 text-sm font-semibold" style={{ border: "1px solid var(--gold)", color: "var(--gold)" }}>Simulated prices</p>
           {(() => {
             const bucket = Math.floor(Date.now() / (2 * 3600 * 1000));
             const pool = (data.terminal ?? []).filter(t => t.marketUsd != null && t.marketUsd > 0);
@@ -4487,7 +4531,7 @@ export function App() {
                         return (
                           <div key={slot} className="rounded-xl px-3 py-2.5 text-sm" style={{ background: "var(--surface-alt)" }}>
                             <p className="font-semibold leading-snug">{item.name} <span className="font-normal" style={{ color: "var(--dim)" }}>· {item.gradeLabel}</span></p>
-                            <p className="mt-1">NPC ask <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: "rgba(217,164,65,0.2)", color: "var(--accent-ink)" }}>SIMULATED</span>: <strong className="num">{fmt(npcAsk)}</strong></p>
+                            <p className="mt-1">NPC ask <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: "color-mix(in srgb, var(--gold) 20%, transparent)", color: "var(--accent-ink)" }}>SIMULATED</span>: <strong className="num">{fmt(npcAsk)}</strong></p>
                             <p className="text-xs" style={{ color: "var(--dim)" }}>Real market: <strong className="num" style={{ color: "var(--text)" }}>{fmt(item.marketUsd)}</strong> ({item.marketSource}) · <strong style={{ color: vsMkt <= -8 ? "var(--hold)" : vsMkt >= 10 ? "var(--sell)" : "var(--dim)" }}>{vsMkt <= -8 ? `▼ ${Math.abs(vsMkt)}% UNDER — opportunity pattern` : vsMkt >= 10 ? `▲ ${vsMkt}% OVER — rip-off pattern` : `${vsMkt >= 0 ? "+" : ""}${vsMkt}% vs market — fair-ish`}</strong></p>
                             <a href={`https://www.ebay.com/sch/i.html?_nkw=${q}`} target="_blank" rel="noreferrer" aria-label={`Search real listings for ${item.name} on eBay`} className="touch-target inline-flex items-center mt-1 text-xs font-bold underline" style={{ color: "var(--accent-ink)" }}>Find the real thing on eBay ↗</a>
                           </div>
@@ -4499,14 +4543,11 @@ export function App() {
               </div>
             );
           })()}
-          <p className="text-[11px] mt-3" style={{ color: "var(--faint)" }}>Stock rotates every 2 hours. NPC offers train your eye — they are never buyable here, and there is no buying automation.</p>
         </section>
 
         {/* ——— SEASONAL TOWN EVENTS ——— */}
         <section id="v2-events" aria-label="Seasonal town events calendar" className="slab mt-8 p-4 sm:p-6 scroll-mt-24">
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>🎃 Seasonal Town Events — cosmetics only</p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">The town dresses up; the data doesn't</h2>
-          <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Event skins layer over the day/night engine and adjust per phase — haunted nights get darker, golden hour goes full autumn. Events change no data, badge or panel meaning.</p>
+          <SectionHead title="Town events" info={<>Seasonal looks for the town. They change no data.</>} />
           <div className="mt-3 flex items-center gap-4 rounded-2xl p-4" style={{ background: "rgba(224,122,42,0.10)", border: "1px solid rgba(224,122,42,0.5)" }} aria-hidden>
             <PixelSprite scoutId="gengar" size={64} />
             <p className="text-3xl tracking-widest">🎃 👻 🎃 🦇 🎃</p>
@@ -4519,7 +4560,7 @@ export function App() {
               { name: "Snow", when: "December 2026", live: todNow >= new Date("2026-12-01T00:00:00") && todNow <= new Date("2026-12-31T23:59:59"), desc: "Snowfall over the grass, frozen pond, warm windows. Data entry in the calendar — no rebuild needed." },
             ].map(ev => (
               <article key={ev.name} className="rounded-2xl px-4 py-3" style={{ background: "var(--surface-2)", border: ev.live ? "1.5px solid var(--accent)" : "1px solid var(--hairline)" }}>
-                <p className="font-semibold text-sm">{ev.name} {ev.live && <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: "var(--accent)", color: "#1a0b36" }}>LIVE</span>}</p>
+                <p className="font-semibold text-sm">{ev.name} {ev.live && <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>LIVE</span>}</p>
                 <p className="text-xs mt-0.5" style={{ color: "var(--accent-ink)" }}>{ev.when}</p>
                 <p className="text-sm mt-1" style={{ color: "var(--dim)" }}>{ev.desc}</p>
               </article>
@@ -4530,7 +4571,7 @@ export function App() {
             <p className="font-display font-bold">🏘 Town Chronicle — what the town has built <span className="text-xs font-sans font-normal" style={{ color: "var(--dim)" }}>(structures appear in the town itself only when the milestone is truly met — never faked)</span></p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {(v2?.milestones ?? []).map(m => (
-                <p key={m.id} className="rounded-xl px-3 py-2.5 text-sm" style={{ background: m.met ? "rgba(63,182,143,0.10)" : "var(--surface-alt)", border: m.met ? "1px solid rgba(63,182,143,0.45)" : "1px dashed var(--border)" }}>
+                <p key={m.id} className="rounded-xl px-3 py-2.5 text-sm" style={{ background: m.met ? "color-mix(in srgb, var(--hold) 10%, transparent)" : "var(--surface-alt)", border: m.met ? "1px solid color-mix(in srgb, var(--hold) 45%, transparent)" : "1px dashed var(--border)" }}>
                   <strong>{m.icon} {m.label}</strong> — {m.met ? <span className="font-bold" style={{ color: "var(--hold)" }}>✓ BUILT</span> : <span className="font-bold" style={{ color: "var(--dim)" }}>🔒 LOCKED</span>}<br />
                   <span style={{ color: "var(--dim)" }}>{m.met ? m.evidence : `Goal: ${m.condition}. ${m.evidence}`}</span>
                 </p>
@@ -4546,9 +4587,8 @@ export function App() {
 
         <section id="findings-ledger" aria-label="Findings Ledger — every scout finding, kept and segmented" className="quiet-panel mt-8 p-5 sm:p-6 scroll-mt-6" style={vis(inGroup("deals", "ledger"))}>
           <div>
-            <p className="kicker" style={{ color: "var(--hold)" }}>📒 Findings Ledger — kept for good</p>
-            <h2 className="font-display text-2xl font-bold mt-1.5">Every scout finding, in one place</h2>
-            <p className="mt-4 inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-[13px] sm:text-sm font-bold" style={{ background: "rgba(63,182,143,0.12)", border: "1px solid rgba(63,182,143,0.45)", color: "var(--text)" }}>
+            <SectionHead title="Findings ledger" info={<>Every scout finding, kept for good.</>} />
+            <p className="mt-4 inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-[13px] sm:text-sm font-bold" style={{ background: "color-mix(in srgb, var(--hold) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--hold) 45%, transparent)", color: "var(--text)" }}>
               <span aria-hidden>🔗</span> {ledgerSummary}
             </p>
             {ledgerScout && (
@@ -4589,11 +4629,11 @@ export function App() {
                 const isStale = d.status === "stale";
                 const statusStyle: Record<string, { label: string; color: string; bg: string }> = {
                   new: { label: "● New", color: "var(--accent-ink)", bg: "var(--accent-dim)" },
-                  live: { label: "● Live", color: "var(--hold)", bg: "rgba(63,182,143,0.15)" },
+                  live: { label: "● Live", color: "var(--hold)", bg: "color-mix(in srgb, var(--hold) 15%, transparent)" },
                   price_dropped: { label: "↓ Dropped", color: "var(--teal)", bg: "rgba(126,200,227,0.15)" },
                   stale: { label: "⚠ Stale", color: "var(--trim)", bg: "rgba(255,217,77,0.14)" },
                   gone: { label: "Gone", color: "var(--faint)", bg: "var(--surface-alt)" },
-                  bought: { label: "✓ Bought", color: "var(--hold)", bg: "rgba(63,182,143,0.2)" },
+                  bought: { label: "✓ Bought", color: "var(--hold)", bg: "color-mix(in srgb, var(--hold) 20%, transparent)" },
                   sighting: { label: "Sighting", color: "var(--faint)", bg: "var(--surface-alt)" },
                 };
                 const st = statusStyle[d.status] ?? statusStyle.live!;
@@ -4643,7 +4683,7 @@ export function App() {
                       )}
                       {!isBought && <button onClick={() => d.source === "listing" ? passListingMut.mutate({ id: d.id }) : passDealMut.mutate({ id: d.id })} aria-label={`Pass on ${d.cardName} in ledger — remove forever`} className="rounded-full px-3.5 py-2 text-sm font-semibold border" style={{ borderColor: "var(--border)", color: "var(--dim)", background: "rgba(0,0,0,0.3)" }}>Pass — remove</button>}
                       {d.listingUrl && isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`Open stale listing for ${d.cardName} on ${d.marketplace} to check it manually`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold border" style={{ borderColor: "var(--trim)", color: "var(--trim)" }}>Open listing — check it manually ↗</a>}
-                      {d.listingUrl && !isGone && !isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`View listing for ${d.cardName} on ${d.marketplace}`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>View listing on {d.marketplace.split("—")[0]?.trim() ?? d.marketplace} ↗</a>}
+                      {d.listingUrl && !isGone && !isStale && <a href={d.listingUrl} target="_blank" rel="noreferrer" aria-label={`View listing for ${d.cardName} on ${d.marketplace}`} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>View listing on {d.marketplace.split("—")[0]?.trim() ?? d.marketplace} ↗</a>}
                     </span>
                   </article>
                 );
@@ -4679,8 +4719,7 @@ export function App() {
 
         {/* ——— MARKET TERMINAL — every watchlist item + every owned card ——— */}
         <section id="v2-terminal" aria-label="Market Terminal — market value and live listings for every card" className="quiet-panel mt-8 p-5 sm:p-6 scroll-mt-24" style={vis(inGroup("deals", "market"))}>
-          <p className="kicker" style={{ color: "var(--accent-ink)" }}>▦ Market Terminal</p>
-          <h2 className="font-display text-2xl font-bold mt-1.5">Every card, priced against the live market</h2>
+          <SectionHead title="Market terminal" info={<>Every tracked card against live listings.</>} />
           {/* TERMINAL METHODOLOGY ESSAY REMOVED (owner, Oct 13): the
             multi-paragraph "slab / market-value approach" prose block
             goes entirely — no replacement essay, no footnote (same
@@ -4749,7 +4788,7 @@ export function App() {
                   {ls.length > 0 ? (
                     <div className="mt-3 grid gap-2">
                       {ls.map(l => (
-                        <div key={l.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-sm" style={{ background: "rgba(0,0,0,0.25)", border: l.isDeal ? "1px solid rgba(63,182,143,0.6)" : "1px solid var(--hairline)" }}>
+                        <div key={l.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-sm" style={{ background: "rgba(0,0,0,0.25)", border: l.isDeal ? "1px solid color-mix(in srgb, var(--hold) 60%, transparent)" : "1px solid var(--hairline)" }}>
                           <span>Asking <strong className="num">{fmt(l.askingUsd)}</strong></span>
                           {l.pctOfMarket != null && <span className="num font-bold" style={{ color: l.isDeal ? "var(--hold)" : l.pctOfMarket <= 100 ? "var(--accent-ink)" : "var(--sell)" }}>{l.pctOfMarket.toFixed(0)}% of market{l.discountPct != null ? (l.discountPct >= 0 ? ` · ${l.discountPct.toFixed(0)}% under` : ` · ${Math.abs(l.discountPct).toFixed(0)}% over`) : ""}</span>}
                           {l.isDeal && <span className="text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider" style={{ background: "var(--hold)", color: "var(--ink-on-fill)" }}>⚑ Deal ≤80%</span>}
@@ -4774,11 +4813,11 @@ export function App() {
                were REMOVED from here (Oct 9): each now renders
                inside its own card's detail page, with the same
                series and honesty captions. ——— */}
-        <section className="mt-12" style={vis(inGroup("insights", "growth"))} aria-label="Growth — value by era and category momentum">
+        <section className="mt-5" style={vis(inGroup("insights", "growth"))} aria-label="Growth — value by era and category momentum">
           <div className="mt-5 grid gap-4 xl:grid-cols-2">
             {/* Era allocation */}
             <div className="quiet-panel p-5">
-              <p className="font-display font-bold text-lg">Value by era</p>
+              <h2 className="font-display font-bold text-lg">Value by era</h2>
               <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>{data.totals.activeCount} cards at official values · total {fmt(base)}</p>
               <div className="mt-3" style={{ height: 250 }} role="img" aria-label={`Bar chart of portfolio value by era. ${eraData.map(e => `${e.name}: ${fmt(e.value)}, ${e.count} cards, ${e.share} percent`).join(". ")}. The same figures are listed in text beneath the chart.`}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -4800,7 +4839,7 @@ export function App() {
 
             {/* Watchlist momentum */}
             <div className="quiet-panel p-5">
-              <p className="font-display font-bold text-lg">Watchlist category momentum</p>
+              <h2 className="font-display font-bold text-lg">Category momentum</h2>
               <p className="text-xs mt-0.5" style={{ color: "var(--dim)" }}>Sample data · 30-day median move</p>
               <div className="mt-3" style={{ height: 250 }} role="img" aria-label={`Bar chart of sample 30-day median price moves by category: ${MOMENTUM_SERIES.map(m => `${m.name} up ${m.move} percent`).join(", ")}. Category medians, not any single card's return.`}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -4914,11 +4953,9 @@ export function App() {
             lists and sells himself; no automated selling); drafts
             generated here or from a card detail's Market signals land
             in the same list. ——— */}
-        <section id="v2-sell" aria-label="Sell — Exit Desk listing drafts" className="mt-12 scroll-mt-24" style={vis(inGroup("vault", "sell"))}>
+        <section id="v2-sell" aria-label="Sell — Exit Desk listing drafts" className="mt-5 scroll-mt-24" style={vis(inGroup("vault", "sell"))}>
           <div className="quiet-panel p-4 sm:p-6">
-            <p className="kicker" style={{ color: "var(--accent-ink)" }}>💸 Sell</p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold mt-1.5">Exit Desk — Sell / Trim cards</h2>
-            <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>Generate a draft and it is built from the card's data + provenance with a comp-based, source-labeled price suggestion. Drafting only — the owner posts and sells. No automated selling.</p>
+            <SectionHead title="Listing drafts" info={<>A draft is built from the card’s own data, with a suggested price from verified sales. Drafts only: you post and sell. Nothing sells itself.</>} />
           <div className="mt-3 flex flex-wrap gap-2">
             {active.filter(c => c.advisorCall.includes("SELL") || c.advisorCall.includes("TRIM")).map(c => (
               <button key={c.cert} onClick={() => exitDraftMut.mutate({ cert: c.cert })} aria-label={`Generate listing draft for ${c.name}`} className="touch-target rounded-full px-4 py-2.5 text-sm font-bold border" style={{ borderColor: "var(--accent)", color: "var(--accent-ink)" }}>✎ Draft listing — {c.name} ({fmt(c.effectiveUsd)})</button>
@@ -4931,16 +4968,14 @@ export function App() {
           </div>
         </section>
 
-        <section id="v2-watchlist" className="mt-12 scroll-mt-24" style={vis(inGroup("vault", "watch"))}>
+        <section id="v2-watchlist" className="mt-5 scroll-mt-24" style={vis(inGroup("vault", "watch"))}>
           <div className="quiet-panel px-5 py-4">
-            <p className="kicker" style={{ color: "var(--accent-ink)" }}>The hunt</p>
-          <h2 className="font-display text-3xl font-bold mt-1.5">Acquisition watchlist</h2>
-          <p className="text-sm mt-1.5 max-w-3xl leading-relaxed" style={{ color: "var(--dim)" }}>Your rule: <strong style={{ color: "var(--text)" }}>never buy the top of the market.</strong> Lagging, second-tier and quiet-accumulation plays — each item carries its recorded reference figure, its own check date and source type, and each target has an assigned scout. Hit <strong style={{ color: "var(--text)" }}>Pass</strong> on anything you don&apos;t want and it leaves the page for good — refreshes never bring a passed suggestion back.</p>
+            <SectionHead title="Watchlist" info={<>Your rule: never buy the top of the market. Each target has a reference price, a check date, a source and a scout. Pass removes a target for good.</>} />
           </div>
           <div className="quiet-panel mt-5 px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="font-display text-xl font-bold">Manage targets</p>
-              <button onClick={() => setShowAddWatch(v => !v)} aria-expanded={showAddWatch} aria-label={showAddWatch ? "Close add a watch target form" : "Add a watch target"} className="touch-target rounded-full px-5 py-2.5 text-sm font-bold" style={{ background: "var(--accent)", color: "#1a0b36" }}>{showAddWatch ? "Close" : "＋ Add a target"}</button>
+              <p className="font-display text-xl font-bold">Targets</p>
+              <button onClick={() => setShowAddWatch(v => !v)} aria-expanded={showAddWatch} aria-label={showAddWatch ? "Close add a watch target form" : "Add a watch target"} className="touch-target rounded-full px-5 py-2.5 text-sm font-bold" style={{ background: "var(--accent)", color: "var(--ink-on-fill)" }}>{showAddWatch ? "Close" : "Add a target"}</button>
             </div>
             <p className="text-sm mt-1.5 leading-relaxed" style={{ color: "var(--dim)" }}>Add your own targets, edit a max-buy on any item below, or remove a target — removal takes it off the page and its scout stops hunting it.</p>
             {showAddWatch && <AddWatchForm busy={addWatchMut.isPending} onSubmit={(args) => addWatchMut.mutate(args, { onSuccess: () => setShowAddWatch(false) })} />}
@@ -4955,7 +4990,7 @@ export function App() {
                     <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                       <option>Watching</option><option>Bought</option><option>Pass</option>
                     </select>
-<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-xs font-bold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "rgba(200,64,42,0.08)" }}>Pass ✕</button>
+<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-xs font-bold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "color-mix(in srgb, var(--sell) 8%, transparent)" }}>Pass ✕</button>
                   </div>
                   {renderWatchFields(w)}
                   <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
@@ -4979,8 +5014,7 @@ export function App() {
           {vintageItems.length > 0 && (
             <>
               <div className="quiet-panel px-5 py-4 mt-10">
-                <h3 className="font-display text-2xl font-bold mt-0">Mid-era & vintage — the other half of the hunt</h3>
-              <p className="text-sm mt-1 max-w-3xl" style={{ color: "var(--dim)" }}>EX, Diamond & Pearl, HGSS, XY and Sun & Moon — plus WOTC-adjacent vintage. Same rule, older cards: buy the rung below the headline print.</p>
+                <h3 className="font-display text-2xl font-bold mt-0">Mid-era and vintage</h3>
               </div>
               <div className="mt-4 grid gap-3 xl:grid-cols-2">
                 {vintageItems.map((w, i) => {
@@ -4992,7 +5026,7 @@ export function App() {
                         <select aria-label={`Status for ${w.name}`} value={w.status} onChange={e => updateWatch.mutate({ id: w.id, status: e.target.value })} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold" style={{ border: "1px solid var(--border)", background: "var(--surface-alt)", color: "var(--text)" }}>
                           <option>Watching</option><option>Bought</option><option>Pass</option>
                         </select>
-<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-xs font-bold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "rgba(200,64,42,0.08)" }}>Pass ✕</button>
+<button onClick={() => updateWatch.mutate({ id: w.id, status: "Pass" })} aria-label={`Pass on ${w.name} — remove from page`} className="shrink-0 rounded-full px-3 py-1 text-xs font-bold border" style={{ borderColor: "var(--sell)", color: "var(--sell)", background: "color-mix(in srgb, var(--sell) 8%, transparent)" }}>Pass ✕</button>
                       </div>
                       {renderWatchFields(w)}
                       <WatchAccrualLine points={watchPointsById.get(w.id) ?? []} maxBuyUsd={maxBuyOf(w)} />
@@ -5011,7 +5045,6 @@ export function App() {
           {vendingItems.length > 0 && (
             <>
               <div className="quiet-panel px-5 py-4 mt-10">
-                <p className="kicker" style={{ color: "var(--accent-ink)" }}>Japan only · 1998–99 · Eevee&apos;s standing hunt</p>
                 <h3 className="font-display text-2xl font-bold mt-1">Japanese Vending Series (1998–99)</h3>
                 <p className="text-sm mt-1.5 max-w-3xl leading-relaxed" style={{ color: "var(--dim)" }}>The 1998–1999 Japanese vending / expansion sheet series (Series 1–3): glossy cards peeled by hand from vending-machine sheets. <strong style={{ color: "var(--text)" }}>Eevee</strong> has a standing hunt across <strong style={{ color: "var(--text)" }}>Yahoo Japan, Mercari and eBay JP sellers</strong> for unpeeled sheets and clean singles of the notable cards. This is a thin Japanese-market niche where <strong style={{ color: "var(--text)" }}>condition drives value</strong> — peel marks, curl and gloss wear are the difference between grades — so comps must come from <strong style={{ color: "var(--text)" }}>Japanese sources, labelled as such</strong>. No max-buy is shown for a target until a confirmed Japanese sold comp exists for it.</p>
               </div>
@@ -5029,7 +5062,7 @@ export function App() {
           ))}
 
           <div className="mt-5 rounded-2xl border-2 p-4 sm:p-5" style={{ borderColor: "var(--red)", background: "var(--surface)" }}>
-            <h3 className="font-display text-xl font-bold" style={{ color: "var(--sell)" }}>⛔ Do not buy — these ARE the top</h3>
+            <h3 className="font-display text-xl font-bold" style={{ color: "var(--sell)" }}>Do not buy</h3>
             <div className="mt-3 space-y-3">
               {avoidItems.map(w => (
                 <div key={w.id} id={`watch-item-${w.id}`} className="pt-3 first:pt-0" style={{ borderTop: "1px solid var(--hairline)", ...(flashWatchId === w.id ? { boxShadow: "0 0 0 2px var(--accent)" } : {}) }}>
@@ -5057,20 +5090,21 @@ export function App() {
             own estimated roll-up. Mode is component state, so it
             persists across navigation and restores with Back like
             the graded filters do. */}
-        <section className="mt-12" style={vis(inGroup("vault", "collection"))} aria-label="Collection mode — graded or raw">
+        <section className="mt-5" style={vis(inGroup("vault", "collection"))} aria-label="Collection mode — graded or raw">
+          <h2 className="sr-only">Collection</h2>
           <div className="inline-flex rounded-full p-1 gap-1" role="group" aria-label="Collection mode toggle — Graded or Raw" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
-            <button type="button" aria-pressed={collectionMode === "graded"} aria-label="Show graded collection" onClick={() => setCollectionMode("graded")} className="touch-target rounded-full px-5 py-2 text-sm font-bold" style={collectionMode === "graded" ? { background: "var(--accent)", color: "#1a0b36" } : { color: "var(--dim)" }}>Graded</button>
-            <button type="button" aria-pressed={collectionMode === "raw"} aria-label="Show raw, ungraded collection" onClick={() => setCollectionMode("raw")} className="touch-target rounded-full px-5 py-2 text-sm font-bold" style={collectionMode === "raw" ? { background: "var(--accent)", color: "#1a0b36" } : { color: "var(--dim)" }}>Raw</button>
+            <button type="button" aria-pressed={collectionMode === "graded"} aria-label="Show graded collection" onClick={() => setCollectionMode("graded")} className="touch-target rounded-full px-5 py-2 text-sm font-bold" style={collectionMode === "graded" ? { background: "var(--accent)", color: "var(--ink-on-fill)" } : { color: "var(--dim)" }}>Graded</button>
+            <button type="button" aria-pressed={collectionMode === "raw"} aria-label="Show raw, ungraded collection" onClick={() => setCollectionMode("raw")} className="touch-target rounded-full px-5 py-2 text-sm font-bold" style={collectionMode === "raw" ? { background: "var(--accent)", color: "var(--ink-on-fill)" } : { color: "var(--dim)" }}>Raw</button>
           </div>
         </section>
 
-        <section className="mt-12" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
+        <section className="mt-5" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
           {/* DESKTOP: three scenario cards side by side (owner,
               Oct 13). MOBILE: one comparison grid (below). */}
           <div className="hidden md:grid gap-3 md:grid-cols-3">
             {scenarios.map(s => (
               <div key={s.label} className="quiet-panel p-4">
-                <p className="text-xs" style={{ color: "var(--dim)" }}>Scenario</p>
+                <p className="text-xs" style={{ color: "var(--dim)" }}>Graded value scenario</p>
                 <p className="font-display font-bold">{s.label}</p>
                 <p className="text-xs mt-0.5 leading-snug" style={{ color: "var(--dim)" }}>{s.desc}</p>
                 <div className="mt-3 space-y-2">
@@ -5088,7 +5122,7 @@ export function App() {
               descriptions live in a compact legend beneath — no
               information lost, no horizontal overflow at 390px. */}
           <div className="md:hidden quiet-panel p-4" role="group" aria-label="Scenario comparison — value by horizon for Conservative, Base and Bullish">
-            <p className="mb-2 text-xs" style={{ color: "var(--dim)" }}>Scenarios</p>
+            <p className="mb-2 text-xs" style={{ color: "var(--dim)" }}>Graded value scenarios</p>
             <div className="grid" style={{ gridTemplateColumns: "44px repeat(3, minmax(0, 1fr))" }}>
               <span aria-hidden="true" />
               {scenarios.map(s => (
@@ -5119,7 +5153,7 @@ export function App() {
         </section>
 
         {/* ——— COLLECTION ——— */}
-        <section id="v2-collection" className="mt-12 scroll-mt-24" style={vis(inGroup("vault", "collection"))}>
+        <section id="v2-collection" className="mt-5 scroll-mt-24" style={vis(inGroup("vault", "collection"))}>
           {/* In-box header REMOVED (owner, Oct 14): THE VAULT kicker
               + "Full collection — N shown" title came out — the box
               starts directly with the collection content (filter bar
@@ -5191,12 +5225,11 @@ export function App() {
         </section>
 
         {/* ——— SOURCES & DATA QUALITY ——— */}
-        <section className="mt-12" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
+        <section className="mt-5" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
           <div className="quiet-panel px-5 py-4 inline-block">
-            <p className="kicker" style={{ color: "var(--accent-ink)" }}>Provenance</p>
-            <h2 className="font-display text-3xl font-bold mt-1.5">Sources & data quality</h2>
+            <SectionHead title="Sources" />
           </div>
-          <div className="mt-4 quiet-panel p-4" style={{ borderColor: "rgba(217,164,65,0.4)" }}>
+          <div className="mt-4 quiet-panel p-4" style={{ borderColor: "color-mix(in srgb, var(--gold) 40%, transparent)" }}>
             <p className="text-sm leading-relaxed"><strong>The rule:</strong><br />every price on this desk shows its source type — <strong>verified sold comp</strong>, <strong>active listing / ask</strong>, <strong>aggregator value</strong>, <strong>cert verification</strong>, or <strong>seller-reported / unverified</strong>. Aggregator or single-source prints never override verified sold comps. Every card floats to its verified comps — no kept or locked values.</p>
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -5205,7 +5238,7 @@ export function App() {
               const notServed = s.trustLevel === "Not served" || s.sourceType === "Not served";
               const caution = s.trustLevel === "Caution" || s.trustLevel === "Unverified" || notServed;
               return (
-                <article key={s.id} className="quiet-panel p-4" style={caution ? { borderColor: "rgba(224,90,58,0.5)", ...(notServed ? { opacity: 0.75 } : {}) } : undefined}>
+                <article key={s.id} className="quiet-panel p-4" style={caution ? { borderColor: "color-mix(in srgb, var(--sell) 50%, transparent)", ...(notServed ? { opacity: 0.75 } : {}) } : undefined}>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold">{s.name}</p>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide" style={{ color: c, border: `1px solid ${c}` }}>{notServed ? "Not served" : s.sourceType}</span>
@@ -5271,7 +5304,7 @@ export function App() {
         {/* ——— COLLECTION HISTORY / PREVIOUSLY OWNED ——— */}
         {sold.length > 0 && (
           <section className="mt-10" aria-label="Collection history — previously owned" style={vis(inGroup("vault", "collection") && collectionMode === "graded")}>
-            <h2 className="quiet-panel font-display text-xl font-bold inline-block px-4 py-2">Collection history — previously owned</h2>
+            <h2 className="quiet-panel font-display text-xl font-bold inline-block px-4 py-2">Previously owned</h2>
             <p className="quiet-panel mt-2 px-4 py-2.5 text-xs leading-relaxed max-w-3xl" style={{ color: "var(--dim)" }}>Previously-owned cards are kept on record — they do not count in the active collection or its totals.</p>
             {sold.map(c => c.status === "traded" ? (
               <div key={c.cert} className="mt-2 quiet-panel px-4 py-3 flex justify-between gap-3 text-sm">

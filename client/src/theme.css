@@ -285,7 +285,7 @@ html[data-ui-theme="light"] body {
 }
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 @keyframes scoutPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
-.scout-dot { animation: scoutPulse 2.2s ease-in-out infinite; }
+.scout-dot { animation: scoutPulse 1.2s ease-in-out 1; }
 
 /* ——— FULL-PAGE PIXEL TOWN ———
    The town is the page background: a fixed layer behind every panel with
@@ -474,7 +474,7 @@ html[data-ui-theme="light"] .town-bg[data-phase="dusk"] { background: #8a9a72; }
 .scout-zzz { position: absolute; top: -6px; right: -10px; font-size: 13px; color: #8fa3bf; animation: scoutZzzFloat 2.6s ease-in-out infinite; }
 @keyframes scoutZzzFloat { 0% { transform: translate(0, 4px); opacity: 0.4; } 50% { opacity: 1; } 100% { transform: translate(5px, -7px); opacity: 0.4; } }
 @keyframes dealGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(217,164,65,0.0), 0 10px 26px rgba(0,0,0,0.35); } 50% { box-shadow: 0 0 0 3px rgba(217,164,65,0.35), 0 10px 26px rgba(0,0,0,0.35); } }
-.deal-pinned { animation: dealGlow 2.6s ease-in-out infinite; }
+.deal-pinned { animation: dealGlow 1.6s ease-in-out 1; }
 @media (prefers-reduced-motion: reduce) {
   .scout-dot, .scout-walker .pixel-sprite, .scout-walker .scout-shadow, .scout-zzz, .deal-pinned { animation: none !important; }
 }
@@ -859,6 +859,12 @@ html[data-ui-theme="light"] {
 .stat-group > button:nth-child(-n+2) { border-bottom: 1px solid var(--hairline); }
 .stat-group > button:hover { background: var(--row-hover); }
 @media (max-width: 767px) { .stat-group > button { padding: 16px; } }
+/* Desktop: the four stats share one row. */
+@media (min-width: 1024px) {
+  .stat-group { grid-template-columns: repeat(4, 1fr); }
+  .stat-group > button:nth-child(-n+2) { border-bottom: 0; }
+  .stat-group > button:not(:last-child) { border-right: 1px solid var(--hairline); }
+}
 .glass-pill {
   display: inline-flex; align-items: center; gap: 6px;
   background: var(--delta-bg); color: var(--delta-ink);
@@ -1289,3 +1295,29 @@ html[data-ui-theme="light"] .backdrop-scrim {
   .card-row > .card-row-price { grid-column: 4; grid-row: 1; width: auto; }
   .card-row .truncate { white-space: normal; overflow: visible; }
 }
+
+/* ——— SKIP LINK, INFO NOTE, FIRST-LOAD SKELETON ——— */
+.skip-link {
+  position: fixed; left: 16px; top: -64px; z-index: 100; padding: 12px 20px; border-radius: 999px;
+  background: var(--accent); color: var(--ink-on-fill); font-size: 14px; font-weight: 600;
+}
+.skip-link:focus { top: 16px; }
+#content:focus { outline: none; }
+.info-btn {
+  position: relative; display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px;
+  border-radius: 999px; color: var(--dim); vertical-align: middle; cursor: help;
+}
+.info-btn::after { content: ""; position: absolute; inset: -6px; }
+@media (max-width: 767px) { .info-btn { width: 44px; } }
+.info-btn:hover { color: var(--text); }
+.info-tip {
+  position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 32px));
+  padding: 12px 16px; border-radius: 12px; border: 1px solid var(--tooltip-border);
+  background: var(--tooltip-bg); color: var(--tooltip-text); box-shadow: 0 10px 26px var(--panel-shadow);
+  font: 400 14px/20px var(--font-sans); text-align: left; text-transform: none; letter-spacing: 0; white-space: normal;
+}
+.skeleton { background: var(--surface-2); border: 1px solid var(--panel-edge); border-radius: var(--radius-container); }
+.sk-bar { height: 48px; border-radius: 999px; margin-bottom: 16px; }
+.sk-hero { height: 340px; }
+.sk-stats { height: 110px; margin-top: 16px; }
+@media (max-width: 767px) { .sk-bar { display: none; } .sk-hero { height: 660px; } .sk-stats { height: 190px; } }

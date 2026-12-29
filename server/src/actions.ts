@@ -2946,7 +2946,7 @@ export const Actions = {
       const portfolioPoints = (snapRows as any[]).map((s: any) => ({ date: s.snapshotDate, value: firstSnap && firstSnap.totalUsd > 0 ? Math.round((s.totalUsd / firstSnap.totalUsd) * 1000) / 10 : 100 }));
       const idxNote = "Base 100 at first honest data point (Oct 8, 2026). Back-data is thin — category indices start at 100 today and accrue from refreshes; no history fabricated.";
       const indicesOut = [
-        { name: "the owner's Portfolio", value: portfolioPoints.length ? portfolioPoints[portfolioPoints.length - 1]!.value : 100, note: idxNote, points: portfolioPoints.length ? portfolioPoints : [{ date: "2026-10-08", value: 100 }] },
+        { name: "Portfolio", value: portfolioPoints.length ? portfolioPoints[portfolioPoints.length - 1]!.value : 100, note: idxNote, points: portfolioPoints.length ? portfolioPoints : [{ date: "2026-10-08", value: 100 }] },
         { name: "LV.X Index", value: 100, note: idxNote + " Category momentum tracked in Growth (LV.X +13.5% median 30d, Sep 27 tracker) — index line accrues forward.", points: [{ date: "2026-10-08", value: 100 }] },
         { name: "Gold Star Index", value: 100, note: idxNote, points: [{ date: "2026-10-08", value: 100 }] },
         { name: "Crystal / e-Series Index", value: 100, note: idxNote + " Crystal was +23.1% median 30d in Sep 27 tracker — shown in Growth, not backfilled into this line.", points: [{ date: "2026-10-08", value: 100 }] },
