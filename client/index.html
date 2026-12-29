@@ -4,10 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
-         lives outside the space's routes and fails auth. -->
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./touch-icon.png" />
     <title>The Graded Vault</title>
+    <meta name="description" content="A graded Pokémon card collection, from values to deals. Public demo with sample data." />
+    <!-- Link preview. Crawlers need absolute URLs; the build copies the image. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tony-beta-five.vercel.app/" />
+    <meta property="og:title" content="The Graded Vault" />
+    <meta property="og:description" content="A graded Pokémon card collection, from values to deals. Public demo with sample data." />
+    <meta property="og:image" content="https://tony-beta-five.vercel.app/social.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Graded Vault: four graded card slabs from the demo collection" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- UI theme (Vapor Vault): NIGHT VAPOR PERMANENTLY (owner decision,
          Oct 13, 2026 — supersedes the old Auto-only ruling; Day Vapor is
          retired). Resolve BEFORE first paint so the page never flashes

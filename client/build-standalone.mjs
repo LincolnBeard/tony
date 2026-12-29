@@ -77,4 +77,7 @@ if (needsPdfjsAssets) {
   );
 }
 
+// The link-preview image keeps a fixed name: index.html points at it by URL.
+await cp("./client/social.jpg", join(OUTDIR, "social.jpg"));
+
 console.log(`Client built → ${OUTDIR} (${result.outputs.length} outputs)`);

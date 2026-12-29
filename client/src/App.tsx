@@ -5399,7 +5399,7 @@ export function App() {
                       record. */}
                   <p className="font-medium flex items-center gap-1.5 min-w-0"><span className="truncate">{c.name} <span className="font-medium" style={{ color: "var(--dim)" }}>#{c.number}</span></span>
                   </p>
-                  <p className="text-sm truncate" style={{ color: "var(--dim)" }}>{c.year} · {c.setName} · Cert {c.cert}</p>
+                  <p className="text-sm truncate" style={{ color: "var(--dim)" }}>{c.year} · {c.setName} · Cert&nbsp;{c.cert}</p>
                 </div>
                 {/* Right cluster (owner, Oct 15 — alignment fix v3):
                     ONE rigid grid (.grade-pill-grid in theme.css) —

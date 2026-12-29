@@ -1208,3 +1208,18 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
   width: 100%; min-height: 52px; margin-top: 24px; border: 0; border-radius: 999px; cursor: pointer;
   background: var(--accent); color: var(--ink-on-fill); font: inherit; font-size: 16px; font-weight: 600;
 }
+
+/* ——— Line breaks: no word left alone on the last line. The longhand
+   leaves nowrap (truncated text) in charge of itself. ——— */
+body { text-wrap-style: pretty; }
+h1, h2, h3, h4 { text-wrap-style: balance; }
+
+/* ——— Press feedback for every button without its own. Wide rows tint
+   instead of shrinking. `scale` is separate from transform, so tilts and
+   sheets are untouched. ——— */
+:where(button) { transition: scale .15s ease-out, background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out, opacity .15s ease-out, filter .15s ease-out; }
+button:active:not(:disabled, .card-row, .launcher-tile, .stat-group > button) { scale: .97; }
+:is(.card-row, .stat-group > button):active { background: var(--press-bg) !important; }
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled, .card-row, .launcher-tile, .stat-group > button) { scale: none; filter: brightness(1.15); }
+}
