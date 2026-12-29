@@ -727,6 +727,7 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 /* The launcher floats over the TOWN now: its scrim dims the town
    behind the panel so the glass composite (and its text) holds in
    both themes; tapping it still closes, exactly as before. */
+.sheet-handle { display: none; }
 .launcher-scrim { position: fixed; inset: 0; z-index: 85; background: rgba(6,2,20,.48); }
 .launcher-panel {
   background: var(--glass-strong-bg);
@@ -800,7 +801,11 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
     border-radius: var(--radius-container) var(--radius-container) 0 0; border-left: none; border-right: none; border-bottom: none;
     padding: 14px 12px 12px;
     max-height: min(64vh, 480px);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    transition: transform .28s cubic-bezier(.32,.72,0,1);
   }
+  .launcher-scrim { transition: opacity .2s ease-out; }
+  .sheet-handle { display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 999px; background: var(--faint); }
   .launcher-grid, .launcher-grid.cols-2 { display: flex; flex-direction: column; gap: 8px; }
   .launcher-tile {
     flex-direction: row; align-items: center; gap: 12px;
@@ -1178,3 +1183,10 @@ thead th { position: sticky; top: 0; background: var(--th-bg); z-index: 1; }
 .notice-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px) { .notice-slot { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
 @media (prefers-reduced-motion: reduce) { .notice { transition: none; } }
+@media (max-width: 640px) {
+  @starting-style {
+    .launcher-panel.launcher-mobile { transform: translateY(100%); }
+    .launcher-scrim { opacity: 0; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .launcher-panel.launcher-mobile, .launcher-scrim { transition: none; } }

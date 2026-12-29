@@ -531,6 +531,81 @@ function LauncherGlyph({ id }: { id: string }) {
   return <GlyphSvg paths={LAUNCHER_GLYPHS[id] ?? LAUNCHER_GLYPHS.market!} size={26} />;
 }
 
+/* Swipe-down to close the phone menu sheet. The sheet follows the finger,
+   can be caught again while it settles, and turns back on release unless
+   it was pulled far or flicked. Desktop keeps the plain panel. */
+const SHEET_CLOSE_PX = 80;
+const SHEET_FLICK = 0.5; // px per ms
+function useSheetDrag(panelRef: RefObject<HTMLDivElement | null>, open: boolean, onClose: () => void) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!open || !el || !window.matchMedia("(max-width: 640px)").matches) return;
+    const scrim = el.previousElementSibling as HTMLElement | null;
+    const drag = { id: -1, startY: 0, from: 0, y: 0, lastY: 0, lastT: 0, v: 0, moved: false };
+    let closing = 0;
+    const place = (y: number, ease: string) => {
+      drag.y = y;
+      el.style.transition = ease && `transform ${ease}`;
+      el.style.transform = y ? `translateY(${y}px)` : "";
+      if (scrim) { scrim.style.transition = ease && `opacity ${ease}`; scrim.style.opacity = String(1 - Math.min(1, Math.max(0, y) / el.offsetHeight)); }
+    };
+    const down = (e: PointerEvent) => {
+      if (drag.id !== -1 || (e.pointerType === "mouse" && e.button !== 0)) return;
+      window.clearTimeout(closing);
+      const now = new DOMMatrix(getComputedStyle(el).transform).m42;
+      Object.assign(drag, { id: e.pointerId, startY: e.clientY, from: now, lastY: e.clientY, lastT: e.timeStamp, v: 0, moved: false });
+      if (now) place(now, "");
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== drag.id) return;
+      const dy = e.clientY - drag.startY;
+      if (!drag.moved) {
+        if (Math.abs(dy) < 6) return;
+        drag.moved = true;
+        el.setPointerCapture(e.pointerId);
+      }
+      const dt = e.timeStamp - drag.lastT;
+      if (dt > 0) drag.v = drag.v * 0.3 + ((e.clientY - drag.lastY) / dt) * 0.7;
+      drag.lastY = e.clientY; drag.lastT = e.timeStamp;
+      const y = drag.from + dy;
+      place(y > 0 ? y : y / 6, "");
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== drag.id) return;
+      drag.id = -1;
+      const v = e.timeStamp - drag.lastT > 80 ? 0 : drag.v; // a pause before release is not a flick
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (e.type === "pointerup" && drag.moved && (v > SHEET_FLICK || (drag.y > SHEET_CLOSE_PX && v > -SHEET_FLICK))) {
+        if (still) { closeRef.current(); return; }
+        place(el.offsetHeight + 120, ".22s cubic-bezier(.32,.72,0,1)");
+        closing = window.setTimeout(() => closeRef.current(), 200);
+      } else if (drag.y) place(0, still ? "" : ".28s cubic-bezier(.32,.72,0,1)");
+    };
+    // A drag that ends over a tile is not a tap on it.
+    const click = (e: MouseEvent) => { if (drag.moved && e.detail > 0) { e.preventDefault(); e.stopPropagation(); drag.moved = false; } };
+    /* The swipe is ours: without this the browser can read a flick as its
+       own scroll and swallow the next tap as "stop scrolling". */
+    const claim = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    el.addEventListener("touchmove", claim, { passive: false });
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("click", click, true);
+    return () => {
+      window.clearTimeout(closing);
+      el.removeEventListener("touchmove", claim);
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("click", click, true);
+    };
+  }, [open, panelRef]);
+}
+
 /* One short message above the tab bar. It goes away by itself, but waits
    while it is hovered or focused. */
 type NoticeT = { text: string; failed?: boolean; undo?: () => void };
@@ -2898,6 +2973,7 @@ export function App() {
     }
     launcherInvokerRef.current = null;
   };
+  useSheetDrag(launcherRef, launcherGroup != null, () => closeLauncher(true));
   useEffect(() => {
     if (!launcherGroup) return;
     const t = window.setTimeout(() => { launcherRef.current?.querySelector<HTMLButtonElement>(".launcher-tile")?.focus({ preventScroll: true }); }, 40);
@@ -3600,6 +3676,7 @@ export function App() {
             <>
               <div className="launcher-scrim" aria-hidden="true" onClick={() => closeLauncher(true)} />
               <div ref={launcherRef} role="dialog" aria-modal="true" aria-label={`${g.name} surfaces — pick one`} className="launcher-panel launcher-desktop launcher-mobile" onKeyDown={onLauncherKeyDown}>
+                <span className="sheet-handle" aria-hidden="true" />
                 <div className="flex items-center gap-2.5 px-1.5 pb-3">
                   <p className="text-sm font-semibold" style={{ color: "var(--text)" }}>{g.name}</p>
                   <span className="text-sm font-medium" style={{ color: "var(--dim)" }}>{g.subs.length} screens</span>
