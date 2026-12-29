@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, fileToBase64 } from "@hatch/space-sdk/client";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -119,9 +119,8 @@ function pillCall(call: string): string {
    EVERY forward navigation lands anchored at the TOP of the new
    view. The reset lives here, once, in the shared navigation
    layer: goNav / openShowMode / card-detail entry all call it, and
-   closeDetail (Back) NEVER does — Back restores the origin
-   scrollers captured on entry instead, and the two paths share no
-   code. In-place state changes (filtering, sorting, expanding the
+   Back NEVER does — it restores the scroll spot saved when the
+   screen was left. In-place state changes (filtering, sorting, expanding the
    scout setup form) are not navigation and never touch this.
    Every scroller that can carry page scroll is reset (window,
    document element, and any scrollable wrapper column — the mobile
@@ -2547,7 +2546,7 @@ export function App() {
   /* Owner management mutations (Oct 14, 2026 — spec Q/R) */
   const addWatchMut = useMutation({ mutationFn: (args: { name: string; setName?: string; cardNumber?: string; intent?: "raw" | "graded"; gradeLabel?: string; maxBuyUsd?: number; referenceUsd?: number; referenceSource?: string }) => api.addWatchItem(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
   const removeWatchMut = useMutation({ mutationFn: (args: { id: number }) => api.removeWatchItem(args), onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }) });
-  const dispositionMut = useMutation({ mutationFn: (args: { cert: string; disposition: "sold" | "traded"; salePriceUsd?: number; date?: string; note?: string }) => api.markCardDisposition(args), onSuccess: () => { qc.invalidateQueries({ queryKey: ["portfolio"] }); setSelectedCert(null); } });
+  const dispositionMut = useMutation({ mutationFn: (args: { cert: string; disposition: "sold" | "traded"; salePriceUsd?: number; date?: string; note?: string }) => api.markCardDisposition(args), onSuccess: () => { qc.invalidateQueries({ queryKey: ["portfolio"] }); closeDetail(); } });
   /* ——— Raw / Ungraded (Oct 15, 2026): the Collection mode toggle
      state lives beside the other Collection state and is never reset
      by navigation, so it persists for the session and restores with
@@ -2646,9 +2645,6 @@ export function App() {
   const stripRef = useRef<HTMLDivElement | null>(null);
   const detailBackRef = useRef<HTMLButtonElement | null>(null);
   const rawBackRef = useRef<HTMLButtonElement | null>(null);
-  type DetailOrigin = { group: NavGroupId; sub: NavSubId | null; show: boolean; hub: string; scrollY: number; scrollers: { el: HTMLElement; top: number }[] };
-  const detailOriginRef = useRef<DetailOrigin | null>(null);
-  const lastFocusRef = useRef<Element | null>(null);
   const stripScrollRef = useRef({ lastY: 0, down: 0, up: 0 });
   const selectedCertRef = useRef<string | null>(null);
   useEffect(() => { selectedCertRef.current = selectedCert; if (selectedCert != null) setStripHidden(false); }, [selectedCert]);
@@ -2846,17 +2842,111 @@ export function App() {
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
-  const goNav = (group: NavGroupId, sub?: NavSubId | null) => {
-    /* Any top-level navigation exits the card detail page (it is a view
-       state, not an overlay) and discards the saved Back origin. */
-    setSelectedCert(null);
-    setSelectedRawId(null);
-    detailOriginRef.current = null;
-    const s = sub !== undefined ? sub : NAV_DEFAULT_SUB[group];
-    setShowOpen(false);
-    setNavGroup(group);
-    setNavSub(s);
-    setV2Tab(s ? (NAV_HUB_FOR[s] ?? "none") : "none");
+  /* ——— History ———
+     Every screen and card is a browser history entry with its own hash
+     address, so Back (button, swipe or key) steps through the app.
+     Hashes, not paths: the build's asset and /actions URLs are relative.
+     A card's address uses its record id, never its cert number. */
+  type View = { group: NavGroupId; sub: NavSubId | null; show?: boolean; cert?: string | null; rawId?: number | null };
+  type Spot = { scrollY: number; scrollers: { el: HTMLElement; top: number }[]; focus: Element | null };
+  const spotsRef = useRef(new Map<string, Spot>());
+  const cancelAnchorRef = useRef<() => void>(() => {});
+  const landedByMenuRef = useRef(false);
+  const viewHash = (v: View): string => {
+    if (v.cert != null) return `#/card/${active.find(c => c.cert === v.cert)?.id ?? 0}`;
+    if (v.rawId != null) return `#/raw/${v.rawId}`;
+    if (v.show) return "#/show";
+    return v.group === "home" ? "" : `#/${v.group}/${v.sub ?? NAV_DEFAULT_SUB[v.group]}`;
+  };
+  /* null = not one of ours (an in-page anchor); an address that no
+     longer resolves lands on Collection. */
+  const viewFromHash = (hash: string): View | null => {
+    if (hash === "" || hash === "#/") return { group: "home", sub: null };
+    if (!hash.startsWith("#/")) return null;
+    const [head, tail] = hash.slice(2).split("/");
+    const collection: View = { group: "vault", sub: "collection" };
+    if (head === "show") return { group: navGroup, sub: navSub, show: true };
+    if (head === "card") { const c = active.find(x => x.id === Number(tail)); return c ? { ...collection, cert: c.cert } : collection; }
+    if (head === "raw") { const r = (data?.rawCards ?? []).find(x => x.id === Number(tail)); return r ? { ...collection, rawId: r.id } : collection; }
+    const g = NAV_GROUPS.find(x => x.id === head);
+    if (!g) return collection;
+    return { group: g.id, sub: g.subs.find(x => x.id === tail)?.id ?? NAV_DEFAULT_SUB[g.id] };
+  };
+  const showView = (v: View) => {
+    const inShow = v.show === true;
+    setLauncherGroup(null);
+    setSelectedCert(v.cert ?? null);
+    setSelectedRawId(v.rawId ?? null);
+    setShowOpen(inShow);
+    setNavGroup(v.group);
+    setNavSub(v.sub);
+    setV2Tab(inShow ? "show" : v.sub ? (NAV_HUB_FOR[v.sub] ?? "none") : "none");
+  };
+  /* Every scroller's position, not just the window's: in an embed the
+     page scroll lives in a wrapper column. */
+  const saveSpot = () => {
+    const scrollers: Spot["scrollers"] = [];
+    document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
+      if (el.scrollTop > 0 && !el.classList.contains("table-scroll")) {
+        const oy = window.getComputedStyle(el).overflowY;
+        if (oy === "auto" || oy === "scroll") scrollers.push({ el, top: el.scrollTop });
+      }
+    });
+    spotsRef.current.set(String(window.history.state?.k), { scrollY: window.scrollY, scrollers, focus: document.activeElement });
+  };
+  const restoreSpot = () => {
+    const spot = spotsRef.current.get(String(window.history.state?.k));
+    const apply = () => {
+      window.scrollTo({ top: spot?.scrollY ?? 0 });
+      spot?.scrollers.forEach(({ el, top }) => { if (document.contains(el)) el.scrollTop = top; });
+    };
+    const raf = requestAnimationFrame(() => {
+      apply();
+      const prev = spot?.focus;
+      if (prev instanceof HTMLElement && document.contains(prev)) prev.focus({ preventScroll: true });
+    });
+    const t = window.setTimeout(apply, 120);
+    cancelAnchorRef.current = () => { cancelAnimationFrame(raf); clearTimeout(t); };
+  };
+  const visit = (v: View, replace = false) => {
+    const hash = viewHash(v);
+    if (hash !== window.location.hash) {
+      const url = window.location.pathname + window.location.search + hash;
+      if (replace) window.history.replaceState(window.history.state, "", url);
+      else {
+        saveSpot();
+        window.history.pushState({ k: Math.random().toString(36).slice(2), inApp: true }, "", url);
+      }
+    }
+    cancelAnchorRef.current();
+    landedByMenuRef.current = false;
+    showView(v);
+  };
+  const onPopRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    onPopRef.current = () => {
+      const v = viewFromHash(window.location.hash);
+      if (!v) return;
+      cancelAnchorRef.current();
+      landedByMenuRef.current = false;
+      showView(v);
+      const hash = viewHash(v);
+      if (hash !== window.location.hash && window.location.hash !== "#/") window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + hash);
+      if (v.cert == null && v.rawId == null) restoreSpot();
+    };
+  });
+  useEffect(() => {
+    window.history.scrollRestoration = "manual";
+    if (window.history.state?.k == null) window.history.replaceState({ k: "start" }, "");
+    const onPop = () => onPopRef.current();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  /* A direct link or reload: open the address once the cards are in. */
+  const loaded = q.data != null;
+  useLayoutEffect(() => { if (loaded && window.location.hash) onPopRef.current(); }, [loaded]);
+  const goNav = (group: NavGroupId, sub?: NavSubId | null, replace = false) => {
+    visit({ group, sub: sub !== undefined ? sub : NAV_DEFAULT_SUB[group] }, replace);
     /* EVERY forward navigation lands at scroll 0 — the TOP of the
        new view, full stop (owner law, Oct 14). The previous build
        instead scrolled the sub-view's "target section" into view
@@ -2875,7 +2965,7 @@ export function App() {
        the top. (The one deliberate exception stays: goWatchItem's
        heatmap → watch-item anchor — it cancels this settle via the
        returned cleanup before scrolling the item into view.) */
-    return anchorTopWithSettle();
+    return (cancelAnchorRef.current = anchorTopWithSettle());
   };
   /* Heatmap watchlist tiles land here: navigate to Vault › Watch,
      scroll the item into view and flash its outline briefly. */
@@ -2894,96 +2984,25 @@ export function App() {
     if (!g || g.subs.length === 0) { setLauncherGroup(null); goNav(group); return; }
     if (launcherGroup === group && navGroup === group && !showOpen && !detailPageOpen) { closeLauncher(true); return; }
     launcherInvokerRef.current = invoker;
-    if (navGroup !== group || showOpen || detailPageOpen) goNav(group);
+    if (navGroup !== group || showOpen || detailPageOpen) { goNav(group); landedByMenuRef.current = true; }
     setLauncherGroup(group);
   };
   const openShowMode = () => {
-    setSelectedCert(null);
-    setSelectedRawId(null);
-    detailOriginRef.current = null;
-    setLauncherGroup(null);
-    setShowOpen(true);
-    setV2Tab("show");
+    visit({ group: navGroup, sub: navSub, show: true });
     /* Same top-anchor law as goNav: land at scroll 0 and hold it
        through settle — no scrollIntoView to a section (see goNav). */
-    anchorTopWithSettle();
+    cancelAnchorRef.current = anchorTopWithSettle();
   };
   /* ——— Card DETAIL PAGE navigation ———
-     openCardDetail swaps the current view for the card's dedicated
-     detail page. The FIRST open (from a list/search surface)
-     captures the exact origin — nav group, sub-view, Show Mode state,
-     hub tab and scroll position — plus the invoking control, so
-     closeDetail (the page's ← Back button) returns the user to exactly
-     where they came from. Switching cards INSIDE the page (sibling
-     copies) keeps the original origin. Filters are component state
-     throughout and are never reset by either direction. */
-  /* Shared origin capture/restore for BOTH detail pages (graded
-     cert + raw id): the first open from a list/search surface
-     captures the exact origin; either page's ← Back restores it. */
-  const captureDetailOrigin = () => {
-    // Capture EVERY scroller's position, not just the window's:
-    // in the mobile embed the page scroll lives in a wrapper
-    // column, and the detail entry resets them all to the top —
-    // Back must restore them all, exactly (owner, Oct 14).
-    const scrollers: { el: HTMLElement; top: number }[] = [];
-    document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
-      if (el.scrollTop > 0 && !el.classList.contains("table-scroll")) {
-        const oy = window.getComputedStyle(el).overflowY;
-        if (oy === "auto" || oy === "scroll") scrollers.push({ el, top: el.scrollTop });
-      }
-    });
-    detailOriginRef.current = {
-      group: navGroup,
-      sub: navSub,
-      show: showOpen,
-      hub: v2Tab,
-      scrollY: Math.max(0, window.scrollY || document.documentElement?.scrollTop || document.body?.scrollTop || 0),
-      scrollers,
-    };
-    lastFocusRef.current = document.activeElement;
-  };
-  const restoreDetailOrigin = () => {
-    const o = detailOriginRef.current;
-    detailOriginRef.current = null;
-    if (o) {
-      setShowOpen(o.show);
-      setNavGroup(o.group);
-      setNavSub(o.sub);
-      setV2Tab(o.hub);
-    }
-    window.setTimeout(() => {
-      window.scrollTo({ top: o?.scrollY ?? 0 });
-      try { document.documentElement.scrollTop = o?.scrollY ?? 0; } catch { /* viewport scroll is primary */ }
-      // Restore the wrapper scrollers captured on entry (the mobile
-      // embed scrolls a column, not the window) — re-asserted once
-      // more after the origin view settles so the exact position
-      // holds.
-      const restoreScrollers = () => { o?.scrollers?.forEach(({ el, top }) => { if (document.contains(el)) el.scrollTop = top; }); };
-      restoreScrollers();
-      window.setTimeout(restoreScrollers, 220);
-      const prev = lastFocusRef.current as HTMLElement | null;
-      if (prev && document.contains(prev) && typeof prev.focus === "function") prev.focus({ preventScroll: true });
-    }, 80);
-  };
-  const openCardDetail = (cert: string) => {
-    setLauncherGroup(null);
-    if (selectedCertRef.current == null && selectedRawIdRef.current == null) captureDetailOrigin();
-    setSelectedRawId(null);
-    setSelectedCert(cert);
-  };
+     The detail page is its own history entry; the page's Back button and
+     the browser's do the same thing and restore the exact scroll spot and
+     focus. Switching to a sibling copy INSIDE the page replaces the entry,
+     so one Back still returns to the list. */
+  const openCardDetail = (cert: string) => visit({ group: navGroup, sub: navSub, show: showOpen, cert }, detailPageOpen);
+  const openRawDetail = (id: number) => visit({ group: navGroup, sub: navSub, show: showOpen, rawId: id }, detailPageOpen);
   const closeDetail = () => {
-    setSelectedCert(null);
-    restoreDetailOrigin();
-  };
-  const openRawDetail = (id: number) => {
-    setLauncherGroup(null);
-    if (selectedCertRef.current == null && selectedRawIdRef.current == null) captureDetailOrigin();
-    setSelectedCert(null);
-    setSelectedRawId(id);
-  };
-  const closeRawDetail = () => {
-    setSelectedRawId(null);
-    restoreDetailOrigin();
+    if (window.history.state?.inApp) window.history.back();
+    else { goNav("vault", "collection", true); if (selectedRawId != null) setCollectionMode("raw"); }
   };
   /* Section visibility gate for the non-hub sections, driven by the
      grouped-nav state (hub sections fold via .v2-hub CSS + v2Tab). */
@@ -3515,7 +3534,7 @@ export function App() {
                 </div>
                 <div className={`launcher-grid${g.subs.length === 2 ? " cols-2" : ""}`}>
                   {g.subs.map(s => { const meta = LAUNCHER_META[s.id]; return (
-                    <button key={s.id} onClick={() => { closeLauncher(false); goNav(g.id, s.id); }} aria-current={activeSub === s.id && navGroup === g.id ? "page" : undefined} aria-label={`Go to ${g.name}: ${s.label} — ${meta.desc}`} className="launcher-tile">
+                    <button key={s.id} onClick={() => { closeLauncher(false); goNav(g.id, s.id, landedByMenuRef.current); }} aria-current={activeSub === s.id && navGroup === g.id ? "page" : undefined} aria-label={`Go to ${g.name}: ${s.label} — ${meta.desc}`} className="launcher-tile">
                       <span className="lt-ic" aria-hidden><LauncherGlyph id={s.id} /></span>
                       <span className="lt-text" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                         <span className="lt-name">{s.label}</span>
@@ -3876,9 +3895,9 @@ export function App() {
         {/* ——— RAW DETAIL PAGE — same slot in the page flow as the
                graded detail: replaces the current view under the top
                bar; Back restores the exact origin (mode toggle,
-               scroll, focus) via closeRawDetail. ——— */}
+               scroll, focus) via closeDetail. ——— */}
         {selectedRaw && !selected && (
-          <RawDetailPage card={selectedRaw} busy={rawStatusMut.isPending || rawGraduateMut.isPending} error={rawActionError} backRef={rawBackRef} onBack={closeRawDetail}
+          <RawDetailPage card={selectedRaw} busy={rawStatusMut.isPending || rawGraduateMut.isPending} error={rawActionError} backRef={rawBackRef} onBack={closeDetail}
             onStatus={(id, action) => rawStatusMut.mutate({ id, action })}
             onGraduate={(id, grader, grade, cert) => rawGraduateMut.mutate({ id, grader: grader as "PSA" | "CGC" | "BGS" | "SGC", grade, cert })}
             forecast={(data?.rawForecasts ?? []).find(f => f.rawCardId === selectedRaw.id)}
