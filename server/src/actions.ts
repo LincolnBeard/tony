@@ -3,6 +3,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import * as schema from "./schema.js";
 import { RAW_SEED } from "./rawSeed.js";
 import { RAW_ART } from "./rawArt.js";
+import { demoNow } from "./demoClock.js";
 
 /* =====================================================================
    DEMO SEED DATA — SAMPLE / ILLUSTRATIVE ONLY
@@ -714,7 +715,7 @@ function matchesOwnerEnded(name: string, gradeLabel: string | null | undefined, 
 async function ensureOwnerReportedEnded(ctx: Ctx): Promise<void> {
   const db = ctx.db<typeof schema>();
   try {
-    const nowIso = new Date().toISOString();
+    const nowIso = demoNow().toISOString();
     const endedUrls = new Set<string>();
     const dealRows = await db.select().from(schema.dealFeed);
     for (const d of dealRows as any[]) {
@@ -780,8 +781,8 @@ async function ensureClosedAuctionAlerts(ctx: Ctx): Promise<void> {
    is logged once, when a flip actually happens. */
 async function ensureStaleLiveListings(ctx: Ctx): Promise<void> {
   const db = ctx.db<typeof schema>();
-  const nowMs = Date.now();
-  const today = new Date().toISOString().slice(0, 10);
+  const nowMs = demoNow().getTime();
+  const today = demoNow().toISOString().slice(0, 10);
   const flipped: string[] = [];
   try {
     const listingRows = await db.select().from(schema.marketListings);
@@ -790,7 +791,7 @@ async function ensureStaleLiveListings(ctx: Ctx): Promise<void> {
       const endsMs = l.endsAt ? new Date(l.endsAt as string).getTime() : NaN;
       const pastEnd = !isNaN(endsMs) && endsMs < nowMs;
       if (!pastEnd) continue;
-      await db.update(schema.marketListings).set({ status: "gone", endedAt: today, endedReason: `Known auction/listing end time (${l.endsAt}) has passed — lot closed`, lastCheckAt: new Date().toISOString(), verifyMissStreak: 0 }).where(eq(schema.marketListings.id, l.id));
+      await db.update(schema.marketListings).set({ status: "gone", endedAt: today, endedReason: `Known auction/listing end time (${l.endsAt}) has passed — lot closed`, lastCheckAt: demoNow().toISOString(), verifyMissStreak: 0 }).where(eq(schema.marketListings.id, l.id));
       flipped.push(`market_listings#${l.id} ${l.subjectName}`);
     }
     const dealRows = await db.select().from(schema.dealFeed);
@@ -799,7 +800,7 @@ async function ensureStaleLiveListings(ctx: Ctx): Promise<void> {
       const endsMs = d.endsAt ? new Date(d.endsAt as string).getTime() : NaN;
       const pastEnd = !isNaN(endsMs) && endsMs < nowMs;
       if (!pastEnd) continue;
-      await db.update(schema.dealFeed).set({ status: "gone", endedAt: today, endedReason: `Known auction/listing end time (${d.endsAt}) has passed — lot closed`, lastCheckAt: new Date().toISOString(), verifyMissStreak: 0 }).where(eq(schema.dealFeed.id, d.id));
+      await db.update(schema.dealFeed).set({ status: "gone", endedAt: today, endedReason: `Known auction/listing end time (${d.endsAt}) has passed — lot closed`, lastCheckAt: demoNow().toISOString(), verifyMissStreak: 0 }).where(eq(schema.dealFeed.id, d.id));
       flipped.push(`deal_feed#${d.id} ${d.cardName}`);
     }
     if (flipped.length > 0) {
@@ -1155,7 +1156,7 @@ async function dismissedSuggestionSet(ctx: Ctx): Promise<Set<string>> {
 async function revalueTodaySnapshot(ctx: Ctx) {
   try {
     const db = ctx.db<typeof schema>();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = demoNow().toISOString().slice(0, 10);
     const fresh = await db.select().from(schema.cards);
     const pricedVals = (fresh as any[]).filter((r: any) => r.status === "active").map((r: any) => effectiveOf(r)).filter((v: number | null) => v != null) as number[];
     const total = Math.round(pricedVals.reduce((s: number, v: number) => s + v, 0) * 100) / 100;
@@ -1523,7 +1524,7 @@ async function searchStillLists(ctx: Ctx, url: string): Promise<boolean> {
   return false;
 }
 async function verifyListingLive(ctx: Ctx, url: string, opts: { freshEvidence: boolean }): Promise<LivenessResult> {
-  const checkedAt = new Date().toISOString();
+  const checkedAt = demoNow().toISOString();
   const blockedFallback = async (why: string): Promise<LivenessResult> => {
     // The checker never saw the listing page. Fall back to live-search
     // evidence: still surfacing (exact URL / same-host listing id) is
@@ -1599,8 +1600,8 @@ async function verifyListingLive(ctx: Ctx, url: string, opts: { freshEvidence: b
 type ReverifyResult = { checked: number; stillLive: number; expired: number; inconclusive: number; demoted: number; restored: number; retired: number; expiredNames: string[]; demotedNames: string[] };
 async function reverifyAllLiveListings(ctx: Ctx): Promise<ReverifyResult> {
   const db = ctx.db<typeof schema>();
-  const now = new Date().toISOString();
-  const nowMs = Date.now();
+  const now = demoNow().toISOString();
+  const nowMs = demoNow().getTime();
   const today = now.slice(0, 10);
   const deals = await db.select().from(schema.dealFeed);
   const listings = await db.select().from(schema.marketListings);
@@ -2228,7 +2229,7 @@ function fcCompute(comps: { date: string; price: number }[], asOf: string): FcCo
    verified comps and graded against the card's official value. */
 async function runForecastEngine(ctx: Ctx): Promise<string> {
   const db = ctx.db<typeof schema>();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = demoNow().toISOString().slice(0, 10);
   const cardRows = await db.select().from(schema.cards);
   const active = (cardRows as any[]).filter(r => r.status === "active");
   const salesRows = await db.select().from(schema.salesEvidence);
@@ -2415,7 +2416,7 @@ async function snapshotComponents(db: any): Promise<{ graded: number; pricedCoun
    combined line on the chart begins today by construction. */
 async function upsertTodaySnapshot(ctx: Ctx, note: string) {
   const db = ctx.db<typeof schema>();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = demoNow().toISOString().slice(0, 10);
   const c = await snapshotComponents(db);
   if (c.graded <= 0) return;
   const snaps = await db.select().from(schema.portfolioSnapshots);
@@ -2460,7 +2461,7 @@ function rawBasisPoints(rawCardId: number, salesRows: any[], pointRows: any[]): 
    Most rows start insufficient — silence over invention. */
 async function runRawForecastEngine(ctx: Ctx): Promise<string> {
   const db = ctx.db<typeof schema>();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = demoNow().toISOString().slice(0, 10);
   let rawRows: any[] = []; let salesRows: any[] = []; let pointRows: any[] = []; let fcRows: any[] = [];
   try {
     rawRows = await db.select().from(schema.rawCards);
@@ -2807,7 +2808,7 @@ export const Actions = {
       // as a dead listing, not a live one). A stored 'stale' status —
       // demoted only for INCONCLUSIVE checks — no longer hides a
       // recently-swept listing from the Terminal.
-      const readNowMs = Date.now();
+      const readNowMs = demoNow().getTime();
       const TERMINAL_FRESH_MS = 7 * 24 * 3600 * 1000;
       const terminalAnchorMs = (l: any): number | null => {
         let best: number | null = null;
@@ -2890,7 +2891,7 @@ export const Actions = {
          never issues, grades, or alters a value. */
       let fcRowsAll: any[] = [];
       try { fcRowsAll = await db.select().from(schema.cardForecasts); } catch { /* forecasts table just migrated */ }
-      const fcToday = new Date().toISOString().slice(0, 10);
+      const fcToday = demoNow().toISOString().slice(0, 10);
       const fcCompsByCert = new Map<string, { date: string; price: number }[]>();
       for (const s of salesRows as any[]) {
         const fs: ForecastSale = { cardCert: s.cardCert as string, saleDate: s.saleDate as string, price: s.price as number, source: s.source as string, description: s.description as string, verified: s.verified !== 0 };
@@ -3073,7 +3074,7 @@ export const Actions = {
           score = Math.max(0, Math.min(100, Math.round(score)));
           const verdict = score >= 65 ? "BUY-lean" : score >= 45 ? "WATCH" : "PASS-lean";
           const rationale = disc != null ? `Ask is ${disc.toFixed(0)}% under the ${fmtMoneyShort(d.marketUsd)} comp${vol30 != null ? ` with ${vol30} verified sale(s) in 30d` : ""}; strongest objection: ${bearDefault ? "none material on file" : bearShort}.` : `No verified comp behind this ask yet; strongest objection: ${bearDefault ? "none material on file" : bearShort}.`;
-          newRows.push({ dealId: d.id, cardName: d.cardName, score, verdict, bull, bear, liquidity, rationale, createdAt: new Date().toISOString().slice(0, 10) });
+          newRows.push({ dealId: d.id, cardName: d.cardName, score, verdict, bull, bear, liquidity, rationale, createdAt: demoNow().toISOString().slice(0, 10) });
         }
         for (const r of newRows) {
           // Per-insert guard: two getPortfolio loads can race on first
@@ -3384,7 +3385,7 @@ export const Actions = {
       const title = `${c.year} Pokemon ${c.setName} ${c.name} #${c.number} ${c.grader} ${c.grade} — Cert ${c.cert}`;
       const description = `${c.name} from ${c.year} ${c.setName} (#${c.number}), graded ${c.grader} ${c.grade} (cert ${c.cert}). ${c.popInfo ? "Population: " + c.popInfo + ". " : ""}${prov ? "Provenance: " + prov + " " : ""}Advisor note: ${c.advisorReason} Photos: front slab, back slab, cert close-up, holo angle, any edge/corner detail. Draft only — the owner lists and sells himself; no automated selling.`;
       const priceSource = eff != null ? (c.checkedUsd != null ? "Comp-based official — latest live checked price (verified sold comps / aggregator cross-check)" : "Vault estimate — unverified, verify before listing") : "No price on file";
-      const inserted: any = await db.insert(schema.exitDrafts).values({ cert: c.cert, cardName: `${c.name} ${c.grader} ${c.grade}`, title, description, suggestedPrice: eff, priceSource, status: "draft", createdAt: new Date().toISOString() }).returning({ id: schema.exitDrafts.id });
+      const inserted: any = await db.insert(schema.exitDrafts).values({ cert: c.cert, cardName: `${c.name} ${c.grader} ${c.grade}`, title, description, suggestedPrice: eff, priceSource, status: "draft", createdAt: demoNow().toISOString() }).returning({ id: schema.exitDrafts.id });
       ctx.invalidateQueries();
       return { ok: true as const, id: inserted[0]?.id ?? 0 };
     },
@@ -3398,7 +3399,7 @@ export const Actions = {
       const patch: any = { status: args.status };
       if (args.status === "sold" && args.salePrice != null) {
         const fee = Math.round(args.salePrice * 0.13 * 100) / 100;
-        patch.salePrice = args.salePrice; patch.feeEstimate = fee; patch.netUsd = Math.round((args.salePrice - fee) * 100) / 100; patch.soldDate = args.soldDate ?? new Date().toISOString().slice(0, 10);
+        patch.salePrice = args.salePrice; patch.feeEstimate = fee; patch.netUsd = Math.round((args.salePrice - fee) * 100) / 100; patch.soldDate = args.soldDate ?? demoNow().toISOString().slice(0, 10);
       }
       await db.update(schema.exitDrafts).set(patch).where(eq(schema.exitDrafts.id, args.id));
       ctx.invalidateQueries();
@@ -3466,7 +3467,7 @@ export const Actions = {
       const row = rows.find((r: any) => r.cert === args.cert);
       if (row) {
         const newNotes = args.checkedUsd != null ? cleanNotes(row.notes) + ` [official:${args.checkedUsd}]` : cleanNotes(row.notes);
-        await db.update(schema.cards).set({ checkedUsd: args.checkedUsd, advisorCall: args.advisorCall ?? row.advisorCall, advisorReason: args.advisorReason ?? row.advisorReason, notes: newNotes, lastChecked: new Date().toISOString().slice(0, 10) }).where(eqId(row.id));
+        await db.update(schema.cards).set({ checkedUsd: args.checkedUsd, advisorCall: args.advisorCall ?? row.advisorCall, advisorReason: args.advisorReason ?? row.advisorReason, notes: newNotes, lastChecked: demoNow().toISOString().slice(0, 10) }).where(eqId(row.id));
         // SNAPSHOT CONSISTENCY (phase 2, Oct 13, 2026): a manual value
         // save moves the official total in this same write, so today's
         // snapshot is revalued from the fresh officials here too —
@@ -3474,7 +3475,7 @@ export const Actions = {
         // the snapshot, leaving the growth line's latest point lagging
         // the headline total until the next findings-bearing refresh.
         try {
-          const today = new Date().toISOString().slice(0, 10);
+          const today = demoNow().toISOString().slice(0, 10);
           const fresh = await db.select().from(schema.cards);
           const pricedVals = (fresh as any[]).filter((r: any) => r.status === "active").map((r: any) => effectiveOf(r)).filter((v: number | null) => v != null) as number[];
           const total = Math.round(pricedVals.reduce((s: number, v: number) => s + v, 0) * 100) / 100;
@@ -3549,7 +3550,7 @@ export const Actions = {
       // "queued" before a dispatch that silently never happened.)
       // Append today's portfolio snapshot (one per day) so the growth line accrues honestly.
       try {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = demoNow().toISOString().slice(0, 10);
         const cardRows = await db.select().from(schema.cards);
         const activeRows = (cardRows as any[]).filter(r => r.status === "active");
         const pricedRows = activeRows.map(r => effectiveOf(r)).filter((v: number | null) => v != null) as number[];
@@ -3608,7 +3609,7 @@ export const Actions = {
       let rawSliceInfo = { slice: [] as any[], alwaysCount: 0, rotatingCount: 0, totalCounted: 0 };
       try {
         const rawRowsForSlice = await db.select().from(schema.rawCards);
-        rawSliceInfo = rawRefreshSlice(rawRowsForSlice as any[], !!args.fullSweep, new Date().toISOString().slice(0, 10));
+        rawSliceInfo = rawRefreshSlice(rawRowsForSlice as any[], !!args.fullSweep, demoNow().toISOString().slice(0, 10));
       } catch { /* raw table just migrated — slice empty this run */ }
       const rawSliceList = rawSliceInfo.slice.map((r: any) => `#${r.id} ${r.name} — ${r.printing} (Binder ${r.binder}, ${r.language}, qty ${r.quantity}, current est $${(r.estValueUsd as number).toFixed(2)}/copy, valued ${r.valuedAsOf}${r.variantFlag === 1 ? ", VARIANT UNRESOLVED — priced as the cheaper variant; keep it priced as the cheaper variant and keep the flag" : ""})`).join("; ");
       const rawBrief = rawPricingBrief(rawSliceList, rawSliceInfo.slice.length, rawSliceInfo.totalCounted);
@@ -3626,7 +3627,7 @@ export const Actions = {
       const effectivePrompt = (args.fullSweep ? fullSweepPrefix + refreshPrompt : refreshPrompt) + rawBrief;
       if (args.fullSweep) summary = "FULL SWEEP (every active card). " + summary;
       try {
-        const res = await ctx.agent.spawnTask(effectivePrompt, { expectsAction: "saveRefreshFindings", dedupeKey: `${args.fullSweep ? "full-sweep" : "daily-refresh"}-${new Date().toISOString().slice(0, 10)}` });
+        const res = await ctx.agent.spawnTask(effectivePrompt, { expectsAction: "saveRefreshFindings", dedupeKey: `${args.fullSweep ? "full-sweep" : "daily-refresh"}-${demoNow().toISOString().slice(0, 10)}` });
         summary += res.ok ? ` Research task dispatched (task ${res.taskId.slice(0, 8)}…) — findings land via saveRefreshFindings when it completes.` : ` Research dispatch FAILED: ${res.error} — prices were NOT re-checked by this run; treat values as unchanged, not refreshed.`;
       } catch (e) {
         summary += ` Research dispatch FAILED: ${e instanceof Error ? e.message.slice(0, 140) : "unknown error"} — prices were NOT re-checked by this run; treat values as unchanged, not refreshed.`;
@@ -3659,7 +3660,7 @@ export const Actions = {
     response: z.object({ ok: z.literal(true), recordedOn: z.string() }),
     async handler(ctx, args): Promise<{ ok: true; recordedOn: string }> {
       const db = ctx.db<typeof schema>();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       const rows = await db.select().from(schema.watchlist);
       const item = (rows as any[]).find(w => w.id === args.watchId);
       if (item && !isHiddenWatchStatus(item.status) && args.priceUsd > 0) {
@@ -3691,7 +3692,7 @@ export const Actions = {
       const brief = `Re-price every active watchlist item on the owner's Pokemon graded-card dashboard. For EACH item below, find ONE defensible current reference figure: prefer a representative price from verified sold comps (eBay sold, Fanatics Collect, or a major auction house — a clean displayed price means it sold at that price; a struck-through price means a hidden best offer was accepted, so never use it as the figure); where no verified sold reference exists, use a current asking price and label it as an ask in the source type. Call saveWatchPricePoint({ watchId, priceUsd, sourceType }) exactly once per item, with sourceType naming the basis (for example "Verified sold comp — eBay sold", "TCGplayer-tracked market", "Ask — eBay listing"). If no defensible figure exists for an item, skip it — never invent a price. If the eBay session is signed out or sold prices are not rendering, say so in the item's source type label (fallback evidence labelled as such) — never silently downgrade. Do not edit the items' narrative text; price points only. Items: ${list}`;
       let dispatched = false;
       try {
-        const res = await ctx.agent.spawnTask(brief, { expectsAction: "saveWatchPricePoint", dedupeKey: `watch-reprice-${new Date().toISOString().slice(0, 10)}` });
+        const res = await ctx.agent.spawnTask(brief, { expectsAction: "saveWatchPricePoint", dedupeKey: `watch-reprice-${demoNow().toISOString().slice(0, 10)}` });
         dispatched = !!res.ok;
       } catch { dispatched = false; }
       ctx.invalidateQueries();
@@ -3749,7 +3750,7 @@ export const Actions = {
       const core = passedCoreName(args.cardName);
       const passedWatch = (watchRowsAll as any[]).find(w => isPassedStatus(w.status) && core.length >= 4 && (passedCoreName(w.name).includes(core) || core.includes(passedCoreName(w.name))));
       if (passedWatch) return { ok: true as const, pinned: false, tier: 0, id: 0 };
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       const rawUrl = args.listingUrl && /^https?:\/\//i.test(args.listingUrl) ? args.listingUrl : null;
       const listingRows0 = await db.select().from(schema.marketListings);
       if (rawUrl) {
@@ -3938,9 +3939,9 @@ export const Actions = {
         } else if (dupeL) {
           const droppedL = args.askingUsd < (dupeL.askingUsd as number);
           const provenLiveL = liveness?.state === "live";
-          await db.update(schema.marketListings).set({ askingUsd: args.askingUsd, marketUsd: args.marketUsd ?? dupeL.marketUsd, lastSweptAt: new Date().toISOString(), endedAt: null, endedReason: null, prevAskingUsd: droppedL ? dupeL.askingUsd : (dupeL.prevAskingUsd ?? null), ...(provenLiveL ? { lastVerifiedLiveAt: liveness!.checkedAt, verifyMissStreak: 0 } : {}), ...(liveness ? { lastCheckAt: liveness.checkedAt } : {}), endsAt: args.endsAt ?? liveness?.endsAt ?? dupeL.endsAt ?? null, status: droppedL ? "price_dropped" : provenLiveL ? "live" : dupeL.status }).where(eq(schema.marketListings.id, dupeL.id));
+          await db.update(schema.marketListings).set({ askingUsd: args.askingUsd, marketUsd: args.marketUsd ?? dupeL.marketUsd, lastSweptAt: demoNow().toISOString(), endedAt: null, endedReason: null, prevAskingUsd: droppedL ? dupeL.askingUsd : (dupeL.prevAskingUsd ?? null), ...(provenLiveL ? { lastVerifiedLiveAt: liveness!.checkedAt, verifyMissStreak: 0 } : {}), ...(liveness ? { lastCheckAt: liveness.checkedAt } : {}), endsAt: args.endsAt ?? liveness?.endsAt ?? dupeL.endsAt ?? null, status: droppedL ? "price_dropped" : provenLiveL ? "live" : dupeL.status }).where(eq(schema.marketListings.id, dupeL.id));
         } else {
-          await db.insert(schema.marketListings).values({ subjectKey: args.subjectKey, subjectName: args.cardName, gradeLabel: args.gradeLabel, askingUsd: args.askingUsd, marketUsd: args.marketUsd, marketplace: args.marketplace, seller: args.seller, shipsFrom: args.shipsFrom, listingUrl: url, foundAt: args.foundAt ?? today, lastSweptAt: new Date().toISOString(), scoutId: args.scoutId, status: "live", firstFoundAt: args.foundAt ?? today, lastVerifiedLiveAt: liveness?.state === "live" ? liveness.checkedAt : null, lastCheckAt: liveness?.checkedAt ?? null, verifyMissStreak: 0, endsAt: args.endsAt ?? liveness?.endsAt ?? null });
+          await db.insert(schema.marketListings).values({ subjectKey: args.subjectKey, subjectName: args.cardName, gradeLabel: args.gradeLabel, askingUsd: args.askingUsd, marketUsd: args.marketUsd, marketplace: args.marketplace, seller: args.seller, shipsFrom: args.shipsFrom, listingUrl: url, foundAt: args.foundAt ?? today, lastSweptAt: demoNow().toISOString(), scoutId: args.scoutId, status: "live", firstFoundAt: args.foundAt ?? today, lastVerifiedLiveAt: liveness?.state === "live" ? liveness.checkedAt : null, lastCheckAt: liveness?.checkedAt ?? null, verifyMissStreak: 0, endsAt: args.endsAt ?? liveness?.endsAt ?? null });
         }
       }
       const scoutRows = await db.select().from(schema.scoutStatus);
@@ -3987,7 +3988,7 @@ export const Actions = {
         if (args.cardNumber !== undefined) patch.cardNumber = args.cardNumber;
         if (args.intent !== undefined) patch.intent = args.intent;
         if (args.gradeLabel !== undefined) patch.gradeLabel = args.gradeLabel;
-        patch.lastChecked = new Date().toISOString().slice(0, 10);
+        patch.lastChecked = demoNow().toISOString().slice(0, 10);
         await db.update(schema.watchlist).set(patch).where(eq(schema.watchlist.id, row.id));
         ctx.invalidateQueries();
       }
@@ -4016,7 +4017,7 @@ export const Actions = {
     response: z.object({ ok: z.literal(true), id: z.number(), accrued: z.boolean() }),
     async handler(ctx, args): Promise<{ ok: true; id: number; accrued: boolean }> {
       const db = ctx.db<typeof schema>();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       const rows = await db.select().from(schema.watchlist);
       const maxSort = (rows as any[]).reduce((m: number, r: any) => Math.max(m, (r.sortOrder as number) ?? 0), 0);
       const intent = args.intent ?? (args.gradeLabel ? "graded" : "raw");
@@ -4103,7 +4104,7 @@ export const Actions = {
       const card = (rows as any[]).find(r => (r.cert as string) === args.cert);
       if (!card) return { ok: false, error: "No card with cert " + args.cert + " was found." };
       if (card.status !== "active") return { ok: false, error: "That card is already in the previously-owned records." };
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       const note = (args.note ?? "").trim();
       const patch: Record<string, unknown> = {
         status: args.disposition,
@@ -4163,7 +4164,7 @@ export const Actions = {
       if ((existingCards as any[]).some(c => (c.cert as string) === cert)) return { ok: false, error: "Cert " + cert + " is already in the graded collection.", id: row.id, cert: null };
       const { setName, number } = splitPrinting(row.printing as string);
       const year = args.year ?? (/(Base Set|Jungle|Fossil)/.test(setName) ? 1999 : /(Neo)/.test(setName) ? 2000 : 2023);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       await db.insert(schema.cards).values({
         name: row.name, year, setName, number, grader: args.grader, grade: args.grade.trim(), cert,
         vaultUsd: row.estValueUsd, checkedUsd: null,
@@ -4229,7 +4230,7 @@ export const Actions = {
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args): Promise<{ ok: true }> {
       const db = ctx.db<typeof schema>();
-      try { await db.insert(schema.scoutDismissedSuggestions).values({ signature: args.signature, dismissedAt: new Date().toISOString().slice(0, 10) }); } catch { /* already dismissed */ }
+      try { await db.insert(schema.scoutDismissedSuggestions).values({ signature: args.signature, dismissedAt: demoNow().toISOString().slice(0, 10) }); } catch { /* already dismissed */ }
       ctx.invalidateQueries();
       return { ok: true as const };
     },
@@ -4283,9 +4284,9 @@ export const Actions = {
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args): Promise<{ ok: true }> {
       const db = ctx.db<typeof schema>();
-      const todayD = new Date().toISOString().slice(0, 10);
+      const todayD = demoNow().toISOString().slice(0, 10);
       const patch: any = { status: args.status, lastSeenAt: todayD };
-      if (args.status === "live") { patch.lastVerifiedLiveAt = new Date().toISOString(); patch.verifyMissStreak = 0; patch.lastCheckAt = new Date().toISOString(); patch.endedAt = null; patch.endedReason = null; }
+      if (args.status === "live") { patch.lastVerifiedLiveAt = demoNow().toISOString(); patch.verifyMissStreak = 0; patch.lastCheckAt = demoNow().toISOString(); patch.endedAt = null; patch.endedReason = null; }
       // the owner's own gone-marking is TERMINAL (Oct 12, 2026): the
       // owner-reported reason prefix makes every capture path refuse
       // this URL forever. The previous "Marked gone / ended by the owner"
@@ -4327,8 +4328,8 @@ export const Actions = {
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args): Promise<{ ok: true }> {
       const db = ctx.db<typeof schema>();
-      const todayD = new Date().toISOString().slice(0, 10);
-      const nowIso = new Date().toISOString();
+      const todayD = demoNow().toISOString().slice(0, 10);
+      const nowIso = demoNow().toISOString();
       const dealRows = await db.select().from(schema.dealFeed);
       const listingRows = await db.select().from(schema.marketListings);
       const srcDeal: any = args.source === "deal" ? (dealRows as any[]).find(r => r.id === args.id) : undefined;
@@ -4383,7 +4384,7 @@ export const Actions = {
       await ensureOwnerReportedEnded(ctx);
       await ensureOwnerReportedAllEnded(ctx);
       const db = ctx.db<typeof schema>();
-      const sweptAt = new Date().toISOString();
+      const sweptAt = demoNow().toISOString();
       const today = sweptAt.slice(0, 10);
 
       // ——— LIVENESS RE-VERIFICATION (every sweep, before the hunt) ———
@@ -4788,7 +4789,7 @@ export const Actions = {
       const watchRowsAll = await db.select().from(schema.watchlist);
       const m = args.subjectKey.match(/^watch-(\d+)$/);
       if (m) { const w = (watchRowsAll as any[]).find(x => x.id === Number(m[1])); if (w && isHiddenWatchStatus(w.status)) return { ok: true as const, id: 0, isDeal: false }; }
-      const now = new Date().toISOString();
+      const now = demoNow().toISOString();
       // LIVENESS GATE (capture time): verify the listing page before it
       // is posted to the Market Terminal. Positively ended/sold/404 →
       // stored as Gone with the reason, never listed as live, never a
@@ -4877,7 +4878,7 @@ export const Actions = {
       await ensureOwnerReportedAllEnded(ctx);
       await ensureLivenessRepair(ctx);
       const r = await reverifyAllLiveListings(ctx);
-      const summary = `Liveness pass ${new Date().toISOString()} — re-checked ${r.checked} actionable finding URL${r.checked === 1 ? "" : "s"}: ${r.stillLive} positively confirmed live (fresh 'last verified live' stamp)${r.restored > 0 ? `, ${r.restored} stale restored` : ""}, ${r.expired} moved to Gone/Expired (${r.retired} retired after 72h+ without positive proof)${r.expired > 0 ? ` (${r.expiredNames.slice(0, 5).join("; ")})` : ""}${r.demoted > 0 ? `, ${r.demoted} demoted to Stale — unverified (${r.demotedNames.slice(0, 5).join("; ")})` : ""}${r.inconclusive > 0 ? `, ${r.inconclusive} inconclusive (bot-blocked/unreachable/bot-wall — deal findings build a miss streak, Terminal census rows just record the check)` : ""}. Ended and expired listings are never kept live, and long-unverifiable DEAL findings are retired; findings are re-verified every 2-hourly sweep.`;
+      const summary = `Liveness pass ${demoNow().toISOString()} — re-checked ${r.checked} actionable finding URL${r.checked === 1 ? "" : "s"}: ${r.stillLive} positively confirmed live (fresh 'last verified live' stamp)${r.restored > 0 ? `, ${r.restored} stale restored` : ""}, ${r.expired} moved to Gone/Expired (${r.retired} retired after 72h+ without positive proof)${r.expired > 0 ? ` (${r.expiredNames.slice(0, 5).join("; ")})` : ""}${r.demoted > 0 ? `, ${r.demoted} demoted to Stale — unverified (${r.demotedNames.slice(0, 5).join("; ")})` : ""}${r.inconclusive > 0 ? `, ${r.inconclusive} inconclusive (bot-blocked/unreachable/bot-wall — deal findings build a miss streak, Terminal census rows just record the check)` : ""}. Ended and expired listings are never kept live, and long-unverifiable DEAL findings are retired; findings are re-verified every 2-hourly sweep.`;
       await ctx.db<typeof schema>().insert(schema.refreshLogs).values({ summary, cardsChecked: r.checked });
       ctx.invalidateQueries();
       return { ok: true as const, checked: r.checked, stillLive: r.stillLive, expired: r.expired, demoted: r.demoted, restored: r.restored, summary };
@@ -4970,7 +4971,7 @@ export const Actions = {
     response: z.object({ ok: z.literal(true), repriced: z.number(), unchanged: z.number(), noMarket: z.number(), rejected: z.number(), salesFiled: z.number(), rawTotalUsd: z.number(), combinedTotalUsd: z.number() }),
     async handler(ctx, args): Promise<{ ok: true; repriced: number; unchanged: number; noMarket: number; rejected: number; salesFiled: number; rawTotalUsd: number; combinedTotalUsd: number }> {
       const db = ctx.db<typeof schema>();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       const rows = await db.select().from(schema.rawCards);
       const byId = new Map((rows as any[]).map((r: any) => [r.id as number, r]));
       const existingPoints = await db.select().from(schema.rawPricePoints);
@@ -5035,7 +5036,7 @@ export const Actions = {
       await ensureRawCards(ctx);
       await ensureRawPriceBaseline(ctx);
       const db = ctx.db<typeof schema>();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       const comp = await snapshotComponents(db);
       const rawRows = await db.select().from(schema.rawCards);
       const { slice, totalCounted } = rawRefreshSlice(rawRows as any[], true, today);
@@ -5089,7 +5090,7 @@ export const Actions = {
     response: inspectSalesEvidenceResponse,
     async handler(ctx, args): Promise<z.infer<typeof inspectSalesEvidenceResponse>> {
       const db = ctx.db<typeof schema>();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = demoNow().toISOString().slice(0, 10);
       const allRows = await db.select().from(schema.salesEvidence);
       const sortedRows = [...(allRows as any[])].sort((a, b) => (a.id as number) - (b.id as number));
       const toPlain = (r: any): ForecastSale => ({ cardCert: r.cardCert as string, saleDate: r.saleDate as string, price: r.price as number, source: r.source as string, description: (r.description as string) ?? "", verified: r.verified !== 0 });

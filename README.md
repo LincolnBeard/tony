@@ -30,6 +30,10 @@ collection (`server/src/actions.ts`, the `SEED` constant, headed
   Championship targets), demo price-source registry, demo scout
   statuses, and sample pop records.
 
+The demo's "today" is fixed at October 15, 2026 (`server/src/demoClock.ts`),
+where the sample data ends, so nothing in it goes stale. The town clock and
+its seasons still follow the visitor's real time.
+
 No real collection, cert numbers, prices, or trade history from the
 private deployment are included.
 

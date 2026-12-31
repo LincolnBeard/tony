@@ -4,6 +4,7 @@ import { SafeAreaTopScrim, fileToBase64 } from "@hatch/space-sdk/client";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, type ApiResponse } from "./api";
 import { canUndo, clearDemoLog, demoLogSize, forgetWrite, subscribeDemoLog } from "./demoLog";
+import { demoNow } from "../../server/src/demoClock";
 
 type Portfolio = ApiResponse<typeof api, "getPortfolio">;
 type Card = Portfolio["cards"][number];
@@ -51,7 +52,7 @@ function fmtVerifiedLive(ts: string | null | undefined): string {
   const d = new Date(ts);
   if (isNaN(d.getTime())) return `Last verified live ${ts}`;
   const when = d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  const ageH = (Date.now() - d.getTime()) / 3600000;
+  const ageH = (demoNow().getTime() - d.getTime()) / 3600000;
   if (ageH > 30) return `Last verified live ${when} — verification STALE (over 30h without a positive check)`;
   return "Last verified live " + when;
 }
@@ -3478,6 +3479,8 @@ export function App() {
   }), [v2]);
   /* Oldest → newest, so every trend line reads left to right in time. */
   const salesByCert = useMemo(() => { const m = new Map<string, Portfolio["sales"]>(); for (const s of [...(data?.sales ?? [])].sort((a, b) => a.saleDate.localeCompare(b.saleDate))) { const a = m.get(s.cardCert) ?? []; a.push(s); m.set(s.cardCert, a); } return m; }, [data]);
+  // Active graded cards whose value has no verified sale behind it.
+  const noSalesUsd = active.reduce((sum, c) => (salesByCert.get(c.cert) ?? []).some(x => x.verified) ? sum : sum + (c.effectiveUsd ?? 0), 0);
   const cardSaleChange = (cert: string): number | null => {
     const vs = (salesByCert.get(cert) ?? []).filter(s => s.verified).slice().sort((a, b) => a.saleDate.localeCompare(b.saleDate));
     if (vs.length < 2) return null;
@@ -4162,6 +4165,9 @@ export function App() {
         <div className="slab px-4 py-4 sm:px-6" style={vis(inGroup("home"))}>
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-0 lg:items-start">
             <div className="min-w-0 lg:pr-8">
+              {/* The top bar is hidden on phones, so the name shows here. */}
+              <p className="mb-2 flex items-center gap-2 font-display text-xl font-medium leading-none md:hidden"><PixelSlabLogo size={28} />The Graded Vault</p>
+              <p className="mb-4 text-base leading-snug">Tracks what a Pokémon card collection is worth.</p>
               <div className="mb-4 md:hidden"><DemoChip changes={demoChanges} onReset={resetDemo} /></div>
               <p className="kicker" style={{ color: "var(--dim)" }}>Total collection value</p>
               <p className="num font-display hero-value font-medium mt-3" style={{ letterSpacing: "-0.02em" }}>{fmt(data.totals.combinedTotal)}</p>
@@ -4178,8 +4184,9 @@ export function App() {
                 {delta30 != null
                   ? <span className="glass-pill" role="img" aria-label={`${delta30 >= 0 ? "Gain" : "Loss"} ${delta30 >= 0 ? "+" : "−"}${Math.abs(delta30).toFixed(1)} percent in graded value vs first snapshot`}><span aria-hidden style={{ color: "var(--delta-ink)" }}>{delta30 >= 0 ? "+" : "−"}{Math.abs(delta30).toFixed(1)}%</span><span style={{ color: "var(--dim)", fontWeight: 500 }}>graded since {fmtDay(snapshotData[0]!.t)}</span></span>
                   : null}
-                <span className="text-sm" style={{ color: "var(--faint)" }}>Sample prices</span>
+                <span className="text-sm" style={{ color: "var(--dim)" }}>Sample prices{latestChecked ? ` as of ${fmtFcDate(latestChecked)}` : ""}</span>
               </div>
+              {noSalesUsd > 0 && <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>{fmt(noSalesUsd)} has no sales on file</p>}
               {/* Hero facelift (design pass, Oct 13): the policy prose
                   is now a ONE-LINE summary; the full explanation lives
                   behind the "How values work" disclosure (the codebase's
@@ -4271,10 +4278,10 @@ export function App() {
         <div className="quiet-panel mt-4 mb-6 overflow-hidden" style={vis(inGroup("home"))}>
           <div className="stat-group">
           {[
-            { k: "Cards", v: `${data.totals.activeCount} active`, s: `${data.totals.psaCount} PSA · ${data.totals.cgcCount} CGC`, aria: `Cards: ${data.totals.activeCount} active — go to Vault, Collection`, go: () => goNav("vault", "collection") },
+            { k: "Graded cards", v: String(data.totals.activeCount), s: `${data.totals.psaCount} PSA · ${data.totals.cgcCount} CGC`, aria: `Graded cards: ${data.totals.activeCount} — go to Vault, Collection`, go: () => goNav("vault", "collection") },
             { k: "Top holding", v: fmt(data.totals.topHoldingValue), s: data.totals.topHoldingName, aria: `Top holding: ${data.totals.topHoldingName} — view card`, go: () => { const th = top5[0]; if (th) openCardDetail(th.cert); else goNav("vault", "collection"); } },
-            { k: "Concentration", v: pct(data.totals.topHoldingPct), s: `in ${data.totals.topHoldingName.split(" — ")[0]}`, aria: `Concentration: ${pct(data.totals.topHoldingPct)} in ${data.totals.topHoldingName} — go to Insights, Risk`, go: () => goNav("insights", "risk") },
-            { k: "Top 5 share", v: pct(top5Pct), s: "of priced value", aria: `Top 5 share: ${pct(top5Pct)} of priced value — go to Vault, Collection sorted by value`, go: () => { setSortKey("value"); goNav("vault", "collection"); } },
+            { k: "Concentration", v: pct(data.totals.topHoldingPct), s: `of graded value in ${data.totals.topHoldingName.split(" — ")[0]}`, aria: `Concentration: ${pct(data.totals.topHoldingPct)} of graded value in ${data.totals.topHoldingName} — go to Insights, Risk`, go: () => goNav("insights", "risk") },
+            { k: "Top 5 share", v: pct(top5Pct), s: "of graded value", aria: `Top 5 share: ${pct(top5Pct)} of graded value — go to Vault, Collection sorted by value`, go: () => { setSortKey("value"); goNav("vault", "collection"); } },
           ].map(x => (
             <button key={x.k} onClick={x.go} aria-label={x.aria} className="touch-target">
               <p className="kicker" style={{ color: "var(--faint)" }}>{x.k}</p>

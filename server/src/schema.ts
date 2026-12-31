@@ -1,4 +1,5 @@
 import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { demoNow } from "./demoClock.js";
 
 export const cards = sqliteTable("cards", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -489,7 +490,7 @@ export const rawForecasts = sqliteTable("raw_forecasts", {
 
 export const refreshLogs = sqliteTable("refresh_logs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  ranAt: integer("ran_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  ranAt: integer("ran_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => demoNow()),
   summary: text("summary").notNull(),
   cardsChecked: integer("cards_checked").notNull().default(0),
 });
